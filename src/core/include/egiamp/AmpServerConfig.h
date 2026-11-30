@@ -17,6 +17,7 @@ struct AmpServerConfig {
     int sampleRate = 1000;
     bool forceSampleRate = false;  // When true, reinitialize amp if running at different rate
     bool fastRecovery = false;     // When true, use native rate (no FPGA filter) for lower latency
+    bool tmsBlanking = false;      // NA500: blank the EEG for 1 ms at each BNC-in edge (BNC mode 2)
     // Amount the Physio16 (PNS/PIB) stream is delayed to realign it with the
     // FPGA-filtered EEG in decimated mode. The PIB path leads the EEG by a fixed
     // 33 ms physical delay (measured 300 s DIN+EEG+Physio16 sweep, corroborated

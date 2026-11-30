@@ -70,6 +70,7 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     // Field enable/disable connections
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->sampleRateComboBox, &QComboBox::setEnabled);
+    connect(this, &EGIAmpWindow::fieldsEnabled, ui->tmsBlanking, &QCheckBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->serverAddress, &QLineEdit::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->commandPort, &QSpinBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->notificationPort, &QSpinBox::setEnabled);
@@ -152,6 +153,7 @@ void EGIAmpWindow::applyConfig(const egiamp::AmpServerConfig& config) {
     ui->dataPort->setValue(config.dataPort);
     ui->sampleRateComboBox->setCurrentIndex(
         findSampleRateIndex(config.sampleRate, config.fastRecovery));
+    ui->tmsBlanking->setChecked(config.tmsBlanking);
 }
 
 void EGIAmpWindow::saveConfig(const std::string& filename) {
@@ -178,6 +180,7 @@ egiamp::AmpServerConfig EGIAmpWindow::getConfigFromUI() const {
     QVariantList rateData = ui->sampleRateComboBox->currentData().toList();
     config.sampleRate = rateData[0].toInt();
     config.fastRecovery = rateData[1].toBool();
+    config.tmsBlanking = ui->tmsBlanking->isChecked();
 
     return config;
 }

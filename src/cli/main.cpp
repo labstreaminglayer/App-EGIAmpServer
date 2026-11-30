@@ -69,6 +69,7 @@ void printUsage(const char* programName) {
               << "  --amp-id <id>      Amplifier ID (default: 0)\n"
               << "  --sample-rate <hz> Sample rate (default: 1000)\n"
               << "  --fast-recovery    Use native rate for lower latency (no FPGA anti-alias filter)\n"
+              << "  --tms-blanking     NA500: blank the EEG for 1 ms at each BNC input edge\n"
               << "  --impedance        Enable impedance testing mode (default: disabled)\n"
               << "  --native-format    Transmit raw int32 ADC counts instead of float microvolts\n"
               << "  --remote-port <p>  Serve remote control commands on 127.0.0.1:<p> and keep\n"
@@ -106,6 +107,8 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--fast-recovery") {
             config.fastRecovery = true;
             config.forceSampleRate = true;  // Fast recovery implies forcing the rate
+        } else if (arg == "--tms-blanking") {
+            config.tmsBlanking = true;
         } else if (arg == "--impedance") {
             config.impedance = true;
         } else if (arg == "--native-format") {

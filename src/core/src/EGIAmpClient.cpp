@@ -546,10 +546,18 @@ void EGIAmpClient::enableNA500FrontEnd() {
 void EGIAmpClient::configureNA500BncInput() {
     if (details_.amplifierType != AmplifierType::NA500) return;
 
-    // The FPGA requires a width (100-1600 us) BEFORE mode 2 enables TMS
-    // blanking. It stays armed for subsequent pulses and still reports each
-    // rising edge as DIN bit 16. Apply on stream setup, including when joining
-    // an already-running amp, and again after reinitialization.
+    // Mode 1 reports each rising edge as DIN bit 16. Mode 2 also blanks the EEG
+    // and needs a width (100-1600 us) first; it stays armed for later pulses.
+    // Apply on stream setup, including when joining an already-running amp,
+    // and again after reinitialization.
+    if (!config_.tmsBlanking) {
+        if (!commandCompleted(connection_.sendCommand("cmd_SetBncInMode",
+                config_.amplifierId, 0, "1"))) {
+            throw std::runtime_error("Failed to enable BNC input events");
+        }
+        emitStatus("BNC input: input events, TMS blanking off.\n");
+        return;
+    }
     constexpr int blankingWidthUs = 1000;
     if (!commandCompleted(connection_.sendCommand("cmd_SetBlankingPulseWidth",
             config_.amplifierId, 0, std::to_string(blankingWidthUs)))) {
