@@ -9,7 +9,7 @@
 #   - Qt6 integration
 #   - Automatic liblsl fetch via FetchContent
 #   - CPack packaging
-#   - macOS code signing and notarization (on release)
+#   - macOS code signing and notarization (on release or manual run)
 # =============================================================================
 
 name: Build
@@ -131,7 +131,7 @@ jobs:
   sign-macos:
     name: Sign & Notarize (macOS)
     needs: build
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
 
     steps:
@@ -223,8 +223,9 @@ jobs:
 
           rm -f *.tar.gz
 
-          # The version is no longer a literal in CMakeLists.txt; this job only runs on releases.
+          # The release tag (v1.2.3 -> 1.2.3); a manual run uses the branch name, slashes replaced.
           VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION//\//-}"
           echo "Detected version: $VERSION"
 
           tar -cvzf "EGIAmpServer-${VERSION}-macOS_universal-signed.tar.gz" \
