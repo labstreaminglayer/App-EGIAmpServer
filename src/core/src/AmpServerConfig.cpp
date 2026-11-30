@@ -67,6 +67,9 @@ AmpServerConfig AmpServerConfig::loadFromFile(const std::string& filename) {
         if (auto node = settings.child("fallbacknetcode")) {
             config.fallbackNetCode = node.text().as_int(config.fallbackNetCode);
         }
+        if (auto node = settings.child("tmsblanking")) {
+            config.tmsBlanking = node.text().as_bool(config.tmsBlanking);
+        }
         if (auto node = settings.child("physioaligndelayms")) {
             config.physioAlignDelayMs = node.text().as_int(config.physioAlignDelayMs);
         }
@@ -98,6 +101,7 @@ void AmpServerConfig::saveToFile(const std::string& filename) const {
     settings.append_child("impedance").text().set(impedance);
     settings.append_child("nativeformat").text().set(nativeFormat);
     settings.append_child("fastrecovery").text().set(fastRecovery);
+    settings.append_child("tmsblanking").text().set(tmsBlanking);
     if (fallbackNetCode >= 0) {
         settings.append_child("fallbacknetcode").text().set(fallbackNetCode);
     }

@@ -10,7 +10,7 @@ namespace {
 
 const char* HELP =
     "OK commands: status | set <address|command_port|notification_port|data_port|sample_rate|"
-    "fast_recovery> <value> | load <file> | save <file> | link | unlink | impedance <on|off> | "
+    "fast_recovery|tms_blanking> <value> | load <file> | save <file> | link | unlink | impedance <on|off> | "
     "trigger [width_us] | shutdown_ampserver | help";
 
 std::string result(const std::string& error) {
@@ -45,7 +45,8 @@ std::string handleRemoteCommand(RemoteControlTarget& target, const std::string& 
             out << "OK linked=" << linked << " impedance=" << client.isImpedanceModeActive()
                 << " address=" << c.serverAddress << " command_port=" << c.commandPort
                 << " notification_port=" << c.notificationPort << " data_port=" << c.dataPort
-                << " sample_rate=" << c.sampleRate << " fast_recovery=" << c.fastRecovery;
+                << " sample_rate=" << c.sampleRate << " fast_recovery=" << c.fastRecovery
+                << " tms_blanking=" << c.tmsBlanking;
             if (linked) {
                 const auto& d = client.amplifierDetails();
                 std::string model = amplifierTypeName(d.amplifierType);
@@ -76,6 +77,8 @@ std::string handleRemoteCommand(RemoteControlTarget& target, const std::string& 
                 } else if (key == "fast_recovery") {
                     c.fastRecovery = parseInt(value, 0, 1) == 1;
                     c.forceSampleRate = true;
+                } else if (key == "tms_blanking") {
+                    c.tmsBlanking = parseInt(value, 0, 1) == 1;
                 } else return "ERROR unknown setting: " + key;
             }
             target.setConfig(c);
