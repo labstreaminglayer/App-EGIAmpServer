@@ -209,9 +209,12 @@ LSL_install_mingw_runtime(DESTINATION "${INSTALL_BINDIR}")
 # macOS: Code signing
 # =============================================================================
 if(APPLE AND EGIAMP_BUILD_GUI)
-    set(MACOSX_BUNDLE_GUI_IDENTIFIER "com.labstreaminglayer.EGIAmpServer")
-    set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
-    set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    # Target properties: directory variables set here would not reach src/gui, which is already added.
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.labstreaminglayer.EGIAmpServer"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    )
 
     LSL_codesign(
         TARGET "${PROJECT_NAME}"
