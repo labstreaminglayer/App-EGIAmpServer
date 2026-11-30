@@ -154,16 +154,19 @@ inline float getScalingFactor(AmplifierType type) {
 // 250/500/1000/2000/4000. It accepts 8000 and 16000 but delivers at most ~7995
 // samples/s, silently dropping the rest, so neither is offered. Unlike the NA400, the NA500 never sends
 // duplicate packets at sub-1000 Hz decimated rates.
-// Digitization-to-client latency (ms) subtracted from every timestamp when the
-// config does not set one, a little under the value measured with
-// scripts/audio_latency_test so a sample is never back-dated before its event.
-// NA400: ~5 ms. NA500: ~1.0 ms + 1.1 sample periods (5.4 ms at 250 Hz down to
-// 1.0 ms at 8 kHz), so its default follows the rate.
-inline double defaultSystemDelayMs(AmplifierType type, int sampleRate) {
-    if (type == AmplifierType::NA500 && sampleRate > 0) {
-        return 0.8 + 1000.0 / sampleRate;
-    }
-    return 4.5;
+// Digitization-to-client latency (ms) of the host pipeline (firmware packet hand-off + network + read
+// path), subtracted from every timestamp (EEG, physio and DIN) when the config does not set one. It is
+// a little under the measured value so a DIN event is never back-dated before its edge.
+// NA400: ~5 ms (scripts/audio_latency_test). NA500: ~0.2 ms (BNC-in edges against a DAQ, 2026-11-30).
+inline double defaultSystemDelayMs(AmplifierType type, int /*sampleRate*/) {
+    return type == AmplifierType::NA500 ? 0.15 : 4.5;
+}
+
+// Delay (ms) of the ADC's own filter: EEG and physio trail the DIN by this much at every rate and mode,
+// so it is subtracted from their timestamps only. NA500: 0.6 ms + 1.5 samples (EEG fitted at 0.58 ms +
+// 1.49 samples, 250-4000 Hz, native and decimated alike). NA400: included in its system delay.
+inline double adcDelayMs(AmplifierType type, int sampleRate) {
+    return type == AmplifierType::NA500 && sampleRate > 0 ? 0.6 + 1500.0 / sampleRate : 0.0;
 }
 
 inline int maxDecimatedRate(AmplifierType type) {

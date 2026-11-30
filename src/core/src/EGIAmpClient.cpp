@@ -1075,12 +1075,14 @@ bool EGIAmpClient::shouldAlign() const {
 }
 
 void EGIAmpClient::applyAlignment(const int physioChannelCount) {
-    // Timestamp offset realigns the whole EEG+physio block with the unfiltered DIN.
+    // Timestamp offset realigns the whole EEG+physio block with the unfiltered DIN:
+    // the ADC filter delay always, plus the FPGA filter delay in decimated mode.
+    const double adcDelaySeconds = adcDelayMs(details_.amplifierType, config_.sampleRate) / 1000.0;
     if (shouldAlign()) {
         const double delaySeconds = getFilterDelaySeconds(details_.amplifierType,
                                                           config_.sampleRate,
                                                           config_.fastRecovery);
-        streamer_.setTimestampOffset(delaySeconds);
+        streamer_.setTimestampOffset(delaySeconds + adcDelaySeconds);
         if (delaySeconds > 0) {
             emitStatus("Timestamp alignment enabled: " +
                        std::to_string(static_cast<int>(delaySeconds * 1000)) + " ms offset.\n");
@@ -1090,7 +1092,7 @@ void EGIAmpClient::applyAlignment(const int physioChannelCount) {
                        "(unknown if external app used native or decimated mode).\n");
         }
     } else {
-        streamer_.setTimestampOffset(0.0);
+        streamer_.setTimestampOffset(adcDelaySeconds);
     }
 
     // Physio delay line realigns the PIB/physio channels with the FPGA-filtered
