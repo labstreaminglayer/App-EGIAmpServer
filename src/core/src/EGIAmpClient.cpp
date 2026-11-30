@@ -598,7 +598,7 @@ void EGIAmpClient::haltAmplifier() {
     dinStreamer_.closeOutlet();
     impedanceStreamer_.closeOutlet();
     lastDINValue_ = 0xFFFF;  // DINs are active-low; 0xFFFF = idle (no inputs)
-    lastBncIn_ = false;
+    lastEventBits_ = 0x03;  // photocell and audio idle high
     streamLost_ = false;
     ampRestarted_ = false;
     recoveryAttempts_ = 0;
@@ -1406,18 +1406,19 @@ void EGIAmpClient::readPacketFormat2() {
                 }
 
                 // Track DIN changes (pushed after the loop with per-sample timestamps).
-                // The NA500's BNC input (a 1 ms event at each rising edge, in bit 2 of
-                // the first reserved byte) is reported as DIN bit 16.
-                const bool bncIn = details_.amplifierType == AmplifierType::NA500 &&
-                                   (packet.reserved[0] & 0x04) != 0;
-                if (packet.digitalInputs != lastDINValue_ || bncIn != lastBncIn_) {
+                // The NA500's first reserved byte carries its event inputs: bit 0 photocell
+                // and bit 1 audio (both active-low, 1 when idle or unplugged), bit 2 BNC in
+                // (a 1 ms event at each rising edge). Reported as DIN bits 17, 18 and 16.
+                const uint8_t eventBits = details_.amplifierType == AmplifierType::NA500
+                                              ? packet.reserved[0] & 0x07 : 0x03;
+                if (packet.digitalInputs != lastDINValue_ || eventBits != lastEventBits_) {
                     int32_t active = static_cast<uint16_t>(~packet.digitalInputs);
-                    if (bncIn) {
-                        active |= 0x10000;
-                    }
+                    if (eventBits & 0x04) active |= 0x10000;
+                    if (!(eventBits & 0x01)) active |= 0x20000;
+                    if (!(eventBits & 0x02)) active |= 0x40000;
                     dinEvents.push_back({active, uniquePackets - 1});  // 0-based index among unique samples
                     lastDINValue_ = packet.digitalInputs;
-                    lastBncIn_ = bncIn;
+                    lastEventBits_ = eventBits;
                 }
 
                 // Feed samples to impedance measurement if impedance mode is active
