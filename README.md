@@ -128,7 +128,7 @@ DIN→EEG group delay of the FPGA anti-alias filter (decimated mode only). NA400
 | NA400 | Native | 500-8000 Hz | 0 | 0 |
 | NA500 | any | all rates | 0 | 0 |
 
-The NA500 rows are zero deliberately: Net Station 6 applies no anti-alias alignment shift for the NA500 (verified against Net Station 6.0.0.60960), so this app matches that behavior. If a real NA500 filter delay is ever measured, update `resources/sampling_rates.json`.
+The NA500 rows are zero deliberately: Net Station 6 applies no anti-alias alignment shift for the NA500 (verified against Net Station 6.0.0.60960), so this app matches that behavior, and measurement agrees: the NA500's decimated EEG latency matches native within 0.02 ms (2026-11-30).
 
 ## Net Amps 500 (GES 500) Support
 
@@ -155,7 +155,7 @@ Differences from the NA400 that this app handles automatically:
 - **Stale packets**: after `cmd_Start` the NA500 first resends leftover packets from its previous stream before its counter restarts at 0; the app discards them.
 - **Front end**: the NA500's EEG reads full scale until its buffered reference is switched on, every `cmd_Stop` switches it off, and switch commands sent within ~20 ms of power-on are lost; the app waits briefly after power-on and enables the buffered reference before each `cmd_Start`.
 - **Physio16**: the NA500 never reports whether a Physio16 is attached, so the app always streams its 16 physio channels (PIB1-16) after the EEG. Physio gains persist on the amplifier, so the app sets them to 12, the power-on default, before each start; the physio is then scaled like the EEG (±375 mV range) and needs no realignment delay.
-- **Triggers**: the app enables the NA500's DB9 digital inputs (without that they read as all 16 active) and its BNC input. Each rising edge on BNC in appears in the `_DIN` stream as bit 16 (value `0x10000`) for 1 ms, alongside the 16 DB9 bits. The EEG trails a BNC-in event by about 1.5 samples (the ADC filter's delay); no correction is applied, as in Net Station.
+- **Triggers**: the app enables the NA500's DB9 digital inputs (without that they read as all 16 active) and its BNC input. Each rising edge on BNC in appears in the `_DIN` stream as bit 16 (value `0x10000`) for 1 ms, alongside the 16 DB9 bits. Because the event lasts 1 ms, only edges falling within 1 ms before a sample are reported when the sample period is longer: about 25% at 250 Hz and 50% at 500 Hz in native mode. In decimated mode, about 8% are reported at 1000 Hz and none at 250 or 500 Hz. All are reported at 1000 Hz native and at 2000 Hz and above. Use the DB9 inputs at low rates. The EEG trails a BNC-in event by the ADC filter's delay, which the app corrects (see [Timestamp Compensation](#timestamp-compensation)).
 - **BNC input blanking**: the connector defaults to TMS blanking (mode 2), which also creates input events. At stream setup it sends `cmd_SetBlankingPulseWidth` = 1000 µs before `cmd_SetBncInMode` = 2, including when joining an already-running amplifier; reinitialization reapplies both. Blanking stays enabled between pulses. Mode and width are fixed in the connector, with no additional setting required. Modes 0, 1 and 3 disable blanking. Setup fails if either command is rejected. The mock preserves BNC events in mode 2 but does not simulate analog EEG gating.
 - **BNC output trigger**: the GUI's *BNC Trigger* button (enabled while linked to an NA500) and the remote control `trigger` command send a TTL pulse (0 to 5 V) on the BNC output: 1 ms by default, or 100-1600 µs via `trigger <width_us>`. The amplifier makes each pulse about 6.7% longer than set (a 1 ms setting measures 1.07 ms); the app sends the width as is, as Net Station does. Cable BNC out to BNC in to see each pulse in the `_DIN` stream. The mock (`--amp-type NA500`) loops its BNC output back to its BNC input.
 - **Clock**: the NA500 stamps packets with its own clock, which is not synchronized; the app sets it with `cmd_SetAmpTime` at power-on, as Net Station does.
@@ -165,21 +165,27 @@ Differences from the NA400 that this app handles automatically:
 
 ## Timestamp Compensation
 
-The application adjusts the LSL timestamp it assigns to each sample so that the timestamp reflects **when the signal actually occurred**, not when the bytes happened to arrive at this client. This makes EEG, Physio16, and DIN events line up with each other and with external event markers. Three corrections are applied; together they are what we call timestamp compensation.
+The application adjusts the LSL timestamp it assigns to each sample so that the timestamp reflects **when the signal actually occurred**, not when the bytes happened to arrive at this client. This makes EEG, Physio16, and DIN events line up with each other and with external event markers. Four corrections are applied; together they are what we call timestamp compensation.
 
 There is **no flag to toggle this** — it follows the configured mode automatically. The app trusts the mode you configure: a decimated rate means the filter corrections apply; a native rate (`--fast-recovery`, or any rate above 1000 Hz) means they do not. At 500/1000 Hz, where native and decimated are indistinguishable in the data stream, the app assumes the mode you asked for (and, when forcing a rate, reinitializes to guarantee it).
 
 ### 1. System (pipeline) delay — always applied
 
-Every pushed timestamp (EEG, Physio16, **and** DIN) is moved earlier by `systemdelayms` to account for the time between digitization and the sample becoming available here: device firmware + network transmission + our read path. Measured using `scripts/audio_latency_test` at ~5 ms on the NA400, and on the NA500 at ~1.0 ms plus 1.1 sample periods (5.4 ms at 250 Hz, 2.1 ms at 1000 Hz, 1.3 ms at 4000 Hz).
+Every pushed timestamp (EEG, Physio16, **and** DIN) is moved earlier by `systemdelayms` to account for the time between a sample being taken and it becoming available here: device firmware + network transmission + our read path. Measured using `scripts/audio_latency_test` at ~5 ms on the NA400 (including its ADC filter delay). On the NA500, measured at ~0.2 ms with a 50 kHz DAQ recording the BNC-in edges on a Mac mini wired to the amplifier's switch (2026-11-30). The value depends on the host and network.
 
-The default is **4.5 ms** (NA400 and other models) and **0.8 ms + one sample period** on the NA500 (4.8 ms at 250 Hz, 1.8 ms at 1000 Hz) — deliberately a little *under* the measured value. Under-compensating is the safe direction: it guarantees a sample is never back-dated to *before* the event that produced it (a response must not precede its stimulus). It is user-configurable; raise it toward the measured latency if you prefer tighter alignment and can accept that risk.
+The default is **4.5 ms** (NA400 and other models) and **0.15 ms** on the NA500, deliberately a little *under* the measured value. Under-compensating is the safe direction: it guarantees a DIN event is never back-dated to *before* the edge that produced it (a response must not precede its stimulus). It is user-configurable; raise it if your host's pipeline is slower.
 
-### 2. FPGA filter offset — decimated mode only
+A DIN event is reported on the first sample after its edge, so its timestamp is late by a further 0 to 1 sample period (0 to 1 ms for BNC in at rates below 1000 Hz; half that on average). This is not corrected, because it varies from event to event.
 
-In decimated mode the anti-alias filter delays the EEG relative to the (unfiltered) DIN by the group delay in the table above (111/61/36 ms at 250/500/1000 Hz). The app subtracts this from the EEG/Physio timestamps so filtered EEG lines up with DIN. Native mode has no filter, so nothing is subtracted. DIN itself is never filter-shifted (only the system delay applies to it).
+### 2. ADC filter delay — always applied, EEG and Physio16 only (NA500)
 
-### 3. Physio16 realignment — decimated mode only
+The amplifier's ADC filter delays the EEG and physio, but not the DIN. On the NA500 the app subtracts **0.6 ms + 1.5 sample periods** (6.6 ms at 250 Hz, 2.1 ms at 1000 Hz, 0.98 ms at 4000 Hz) from the EEG/Physio timestamps, on top of the system delay. Measured by playing a 15-90 Hz chirp into the EEG inputs and the DAQ, then fitting the delay: the total EEG latency is 0.78 ms + 1.49 samples, the same in native and decimated mode within 0.02 ms (250-4000 Hz). With the defaults, EEG timestamps are within about 0.15 ms (late) of the true signal on the test host. On the NA400 this delay is part of the system delay.
+
+### 3. FPGA filter offset — decimated mode only
+
+In decimated mode the anti-alias filter delays the EEG relative to the (unfiltered) DIN by the group delay in the table above (111/61/36 ms at 250/500/1000 Hz). The app subtracts this from the EEG/Physio timestamps so filtered EEG lines up with DIN. Native mode has no filter, so nothing is subtracted. DIN itself is never filter-shifted (only the system delay applies to it). On the NA500 this offset is zero: its decimated EEG latency matches native.
+
+### 4. Physio16 realignment — decimated mode only
 
 The Physio16 (PNS/PIB) acquisition path runs **ahead** of the FPGA-filtered EEG by a fixed ~33 ms in decimated mode, so the same event lands at different sample indices in the EEG vs physio channels of the combined stream. To keep them sample-aligned, the physio channels are buffered (delayed) by `physioaligndelayms` (default **33 ms**, applied as `floor(33 ms × rate)` samples). The physio channels therefore read **zeros for the first ~33 ms** after streaming starts, then real data. Native mode applies no physio delay.
 
@@ -195,7 +201,7 @@ Both values live in the config file (and persist via File → Save Configuration
 </settings>
 ```
 
-The filter-offset values (111/61/36 ms) are built in. All three were measured on real hardware; see `scripts/audio_latency_test/README.md` (system delay) and `notebooks/delay_inspection.ipynb` (filter and physio delays).
+The filter-offset values (111/61/36 ms) and the NA500 ADC delay are built in. All were measured on real hardware; see `scripts/audio_latency_test/README.md` (NA400 system delay), `notebooks/delay_inspection.ipynb` (filter and physio delays) and `scripts/din_latency_test.py` (DIN against a DAQ).
 
 ### Coexisting with Net Station
 

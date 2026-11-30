@@ -82,6 +82,10 @@ data on 9879). Only the differences that matter to a client are listed.
 - **BNC in**: `cmd_SetBncInMode 1` (event mode) reports each rising edge as a 1 ms event in bit 2 of
   the first reserved byte: one sample at 1000 Hz, four at 4000 Hz, whatever the pulse length. Mode 0 is
   off. The mode is reset when the session ends.
+- A BNC-in event appears on the first sample after the edge. At native rates below 1000 Hz, an edge
+  more than 1 ms before the next sample is not reported at all (about 75% of edges at 250 Hz, 50% at
+  500 Hz). In decimated mode, about 8% of edges are reported at 1000 Hz and none at 250 or 500 Hz;
+  at 2000 Hz all are.
 - **BNC out**: `cmd_SetBncOutMode 1` (manual) makes `cmd_SetTriggerBncManualOut` fire one pulse of the
   width set by `cmd_SetBncOutPulseWidth <µs>`. Measured with a 100 kHz DAQ: a 0 to 5.0 V pulse, rising in
   under 10 µs, about 6.7% (16/15) longer than set: 100 µs gives 108, 1000 µs gives 1069, 1500 µs gives
@@ -89,6 +93,10 @@ data on 9879). Only the differences that matter to a client are listed.
 - Bits 0 and 1 of the same byte (photocell and audio inputs) read 1 with nothing connected.
 - A BNC pulse fed to the EEG inputs starts moving the EEG on the same sample as the BNC-in event and
   reaches half amplitude about 1.5 samples later (the ADC filter's delay), at 1000 and 4000 Hz.
+- Timing against a 50 kHz DAQ (Mac mini on the amplifier's switch, 2026-11-30): a packet reaches the
+  client about 0.2 ms after its last sample is taken. The EEG trails its input by 0.78 ms + 1.49
+  sample periods, i.e. 0.6 ms + 1.5 samples more than BNC-in events do. This holds in native and
+  decimated mode (within 0.02 ms) from 250 to 4000 Hz. Every packet holds 8 samples at every rate.
 
 ## Impedance
 
