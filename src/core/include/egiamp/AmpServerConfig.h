@@ -17,6 +17,9 @@ struct AmpServerConfig {
     int sampleRate = 1000;
     bool forceSampleRate = false;  // When true, reinitialize amp if running at different rate
     bool fastRecovery = false;     // When true, use native rate (no FPGA filter) for lower latency
+    // Net code (0-10) to use when the amp reports one it does not recognize, e.g. a
+    // previous-generation net on an adapter; -1 = none. A recognized net always wins.
+    int fallbackNetCode = -1;
     // Amount the Physio16 (PNS/PIB) stream is delayed to realign it with the
     // FPGA-filtered EEG in decimated mode. The PIB path leads the EEG by a fixed
     // 33 ms physical delay (measured 300 s DIN+EEG+Physio16 sweep, corroborated

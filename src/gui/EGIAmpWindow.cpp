@@ -9,6 +9,7 @@
 #include <QSpinBox>
 #include <QVariantList>
 
+#include <algorithm>
 #include <chrono>
 #include <future>
 
@@ -30,6 +31,11 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     // Populate sample rate dropdown before loading config (which selects an item)
     populateSampleRateCombo();
+    ui->fallbackLayout->addItem("None", -1);
+    for (int code = 0; code <= static_cast<int>(egiamp::NetCode::MCGSN256_1_0); ++code) {
+        ui->fallbackLayout->addItem(
+            QString::fromUtf8(egiamp::netCodeName(static_cast<egiamp::NetCode>(code))), code);
+    }
 
     // Load initial config
     loadConfig(configFile);
@@ -70,6 +76,7 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     // Field enable/disable connections
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->sampleRateComboBox, &QComboBox::setEnabled);
+    connect(this, &EGIAmpWindow::fieldsEnabled, ui->fallbackLayout, &QComboBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->serverAddress, &QLineEdit::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->commandPort, &QSpinBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->notificationPort, &QSpinBox::setEnabled);
@@ -152,6 +159,7 @@ void EGIAmpWindow::applyConfig(const egiamp::AmpServerConfig& config) {
     ui->dataPort->setValue(config.dataPort);
     ui->sampleRateComboBox->setCurrentIndex(
         findSampleRateIndex(config.sampleRate, config.fastRecovery));
+    ui->fallbackLayout->setCurrentIndex(std::max(0, ui->fallbackLayout->findData(config.fallbackNetCode)));
 }
 
 void EGIAmpWindow::saveConfig(const std::string& filename) {
@@ -178,6 +186,7 @@ egiamp::AmpServerConfig EGIAmpWindow::getConfigFromUI() const {
     QVariantList rateData = ui->sampleRateComboBox->currentData().toList();
     config.sampleRate = rateData[0].toInt();
     config.fastRecovery = rateData[1].toBool();
+    config.fallbackNetCode = ui->fallbackLayout->currentData().toInt();
 
     return config;
 }

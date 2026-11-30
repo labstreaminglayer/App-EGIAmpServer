@@ -90,6 +90,7 @@ private:
     void emitError(const std::string& message) const;
     void emitChannelCount(int count) const;
     void emitSensor(NetCode code) const;
+    NetCode resolveNetCode(uint8_t reported) const;
 
     bool queryAmplifierDetails();
     bool waitForAmpPowerOn(int timeoutSeconds);

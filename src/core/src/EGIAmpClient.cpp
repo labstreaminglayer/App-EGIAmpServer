@@ -31,6 +31,18 @@ double getFilterDelaySeconds(const AmplifierType type, const int sampleRate,
 
 EGIAmpClient::EGIAmpClient() = default;
 
+NetCode EGIAmpClient::resolveNetCode(const uint8_t reported) const {
+    const auto code = static_cast<NetCode>(reported);
+    const auto fallback = static_cast<NetCode>(config_.fallbackNetCode);
+    if (getChannelCountFromNetCode(code) > 0 || config_.fallbackNetCode < 0 ||
+        getChannelCountFromNetCode(fallback) == 0) {
+        return code;
+    }
+    emitStatus(std::string("Net not recognized (") + netCodeName(code) + "); using the configured "
+               "fallback layout, " + netCodeName(fallback) + ".\n");
+    return fallback;
+}
+
 EGIAmpClient::~EGIAmpClient() {
     stopStreaming();
     disconnect();
@@ -334,7 +346,7 @@ int EGIAmpClient::detectSampleRate() {
 
                 // Capture net code from the first packet
                 if (!netCodeCaptured) {
-                    detectedNetCode_ = static_cast<NetCode>(packet.netCode);
+                    detectedNetCode_ = resolveNetCode(packet.netCode);
                     netCodeCaptured = true;
                 }
 
@@ -1180,7 +1192,7 @@ void EGIAmpClient::readPacketFormat2() {
 
                 if (!streamer_.hasOutlet()) {
                     // Determine channel count and sensor from net code
-                    details_.netCode = static_cast<NetCode>(packet.netCode);
+                    details_.netCode = resolveNetCode(packet.netCode);
                     int detectedChannels = getChannelCountFromNetCode(details_.netCode);
                     if (detectedChannels > 0) {
                         nChannels = detectedChannels;
@@ -1711,7 +1723,7 @@ void EGIAmpClient::readPacketFormat1() {
                 // Extract net code from header
                 const auto* headerBytes = reinterpret_cast<uint8_t*>(packet.header);
                 uint8_t netCodeByte = (headerBytes[26] & 0x78) >> 3;
-                details_.netCode = static_cast<NetCode>(netCodeByte);
+                details_.netCode = resolveNetCode(netCodeByte);
 
                 int detectedChannels = getChannelCountFromNetCode(details_.netCode);
                 if (detectedChannels > 0) {
