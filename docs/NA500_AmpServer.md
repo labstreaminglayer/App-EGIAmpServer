@@ -87,6 +87,9 @@ data on 9879). Only the differences that matter to a client are listed.
   under 10 µs, about 6.7% (16/15) longer than set: 100 µs gives 108, 1000 µs gives 1069, 1500 µs gives
   1600, 1600 µs gives 1706.
 - Bits 0 and 1 of the same byte (photocell and audio inputs) read 1 with nothing connected.
+- `cmd_SetQuietMode 1` turns the front light off a few seconds later, while the command connection
+  stays open. The amplifier acknowledges any command name, even an unknown one, so a reply proves
+  nothing.
 - A BNC pulse fed to the EEG inputs starts moving the EEG on the same sample as the BNC-in event and
   reaches half amplitude about 1.5 samples later (the ADC filter's delay), at 1000 and 4000 Hz.
 
