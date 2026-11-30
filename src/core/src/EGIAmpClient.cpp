@@ -534,6 +534,8 @@ void EGIAmpClient::enableNA500FrontEnd() {
         connection_.sendCommand("cmd_SetBufferedReference", config_.amplifierId, 0, "1");
         // Without this the DB9 inputs read 0, i.e. all 16 active (they are active-low).
         connection_.sendCommand("cmd_SetDinEnable", config_.amplifierId, 0, "1");
+        // Quiet mode turns the front light off while recording, like Net Station's option.
+        connection_.sendCommand("cmd_SetQuietMode", config_.amplifierId, 0, "1");
         configureNA500BncInput();
         // Physio gains persist on the amp across sessions; pin them to 12, the
         // power-on default, which the physio scaling assumes (same as the EEG's).

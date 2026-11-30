@@ -94,6 +94,9 @@ data on 9879). Only the differences that matter to a client are listed.
   nothing connected. A line-level audio source on the audio input clears bit 1 within about 1 ms of a
   tone's onset (50 mV is enough) and holds it clear for about 195 ms. An audio cable plugged into the
   photocell input holds bit 0 clear.
+- `cmd_SetQuietMode 1` turns the front light off a few seconds later, while the command connection
+  stays open. The amplifier acknowledges any command name, even an unknown one, so a reply proves
+  nothing.
 - A BNC pulse fed to the EEG inputs starts moving the EEG on the same sample as the BNC-in event and
   reaches half amplitude about 1.5 samples later (the ADC filter's delay), at 1000 and 4000 Hz.
 - Timing against a 50 kHz DAQ (Mac mini on the amplifier's switch, 2026-11-30): a packet reaches the
