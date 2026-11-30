@@ -64,6 +64,9 @@ AmpServerConfig AmpServerConfig::loadFromFile(const std::string& filename) {
         if (auto node = settings.child("fastrecovery")) {
             config.fastRecovery = node.text().as_bool(config.fastRecovery);
         }
+        if (auto node = settings.child("fallbacknetcode")) {
+            config.fallbackNetCode = node.text().as_int(config.fallbackNetCode);
+        }
         if (auto node = settings.child("tmsblanking")) {
             config.tmsBlanking = node.text().as_bool(config.tmsBlanking);
         }
@@ -99,6 +102,9 @@ void AmpServerConfig::saveToFile(const std::string& filename) const {
     settings.append_child("nativeformat").text().set(nativeFormat);
     settings.append_child("fastrecovery").text().set(fastRecovery);
     settings.append_child("tmsblanking").text().set(tmsBlanking);
+    if (fallbackNetCode >= 0) {
+        settings.append_child("fallbacknetcode").text().set(fallbackNetCode);
+    }
     settings.append_child("physioaligndelayms").text().set(physioAlignDelayMs);
     if (remotePort) {
         settings.append_child("remoteport").text().set(remotePort);

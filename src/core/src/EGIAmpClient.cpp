@@ -31,6 +31,18 @@ double getFilterDelaySeconds(const AmplifierType type, const int sampleRate,
 
 EGIAmpClient::EGIAmpClient() = default;
 
+NetCode EGIAmpClient::resolveNetCode(const uint8_t reported) const {
+    const auto code = static_cast<NetCode>(reported);
+    const auto fallback = static_cast<NetCode>(config_.fallbackNetCode);
+    if (getChannelCountFromNetCode(code) > 0 || config_.fallbackNetCode < 0 ||
+        getChannelCountFromNetCode(fallback) == 0) {
+        return code;
+    }
+    emitStatus(std::string("Net not recognized (") + netCodeName(code) + "); using the configured "
+               "fallback layout, " + netCodeName(fallback) + ".\n");
+    return fallback;
+}
+
 EGIAmpClient::~EGIAmpClient() {
     stopStreaming();
     disconnect();
@@ -334,7 +346,7 @@ int EGIAmpClient::detectSampleRate() {
 
                 // Capture net code from the first packet
                 if (!netCodeCaptured) {
-                    detectedNetCode_ = static_cast<NetCode>(packet.netCode);
+                    detectedNetCode_ = resolveNetCode(packet.netCode);
                     netCodeCaptured = true;
                 }
 
@@ -1167,6 +1179,18 @@ void EGIAmpClient::readPacketFormat2() {
             header.ampID = big_to_native(header.ampID);
             header.length = big_to_native(header.length);
 
+            // A fallback layout chosen while streaming: if the connected net is not
+            // recognized, close the outlets so they are rebuilt with it below.
+            const int fallback = fallbackRequest_.exchange(NO_FALLBACK_REQUEST);
+            if (fallback != NO_FALLBACK_REQUEST && fallback != config_.fallbackNetCode) {
+                config_.fallbackNetCode = fallback;
+                if (streamer_.hasOutlet() && !netRecognized_ && !impedanceModeActive_) {
+                    emitStatus("Fallback layout changed; recreating LSL outlets.\n");
+                    streamer_.closeOutlet();
+                    dinStreamer_.closeOutlet();
+                }
+            }
+
             int nSamples = header.length / sizeof(PacketFormat2);
             int uniquePackets = 0;
 
@@ -1192,10 +1216,14 @@ void EGIAmpClient::readPacketFormat2() {
 
                 if (!streamer_.hasOutlet()) {
                     // Determine channel count and sensor from net code
-                    details_.netCode = static_cast<NetCode>(packet.netCode);
-                    int detectedChannels = getChannelCountFromNetCode(details_.netCode);
-                    if (detectedChannels > 0) {
-                        nChannels = detectedChannels;
+                    netRecognized_ = getChannelCountFromNetCode(static_cast<NetCode>(packet.netCode)) > 0;
+                    details_.netCode = resolveNetCode(packet.netCode);
+                    const int detectedChannels = getChannelCountFromNetCode(details_.netCode);
+                    nChannels = detectedChannels > 0 ? detectedChannels : details_.channelCount;
+                    if (detectedChannels == 0) {
+                        emitStatus("Net not recognized: streaming without a sensor layout. Choose a "
+                                   "Fallback Layout; changing it later recreates the LSL stream, so "
+                                   "choose it before recording.\n");
                     }
 
                     emitStatus(std::string("Sensor: ") + netCodeName(details_.netCode) + "\n");
@@ -1724,7 +1752,7 @@ void EGIAmpClient::readPacketFormat1() {
                 // Extract net code from header
                 const auto* headerBytes = reinterpret_cast<uint8_t*>(packet.header);
                 uint8_t netCodeByte = (headerBytes[26] & 0x78) >> 3;
-                details_.netCode = static_cast<NetCode>(netCodeByte);
+                details_.netCode = resolveNetCode(netCodeByte);
 
                 int detectedChannels = getChannelCountFromNetCode(details_.netCode);
                 if (detectedChannels > 0) {

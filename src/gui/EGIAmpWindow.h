@@ -57,17 +57,20 @@ signals:
     // Emitted from the link worker thread (see linkAmpserver)
     void linkFinished(bool ok, QString errorMessage);
     void ampDetectedRunning(int detectedRate);
+    void netRecognitionUpdated(bool recognized);
 
 protected:
     void closeEvent(QCloseEvent* ev) override;
 
 private:
+    bool netUnrecognized_ = false;  // UI thread: the linked net was not recognized
     void loadConfig(const std::string& filename);
     void applyConfig(const egiamp::AmpServerConfig& config);
     QString runLink();  // connect/query/start; returns the error, empty on success
     template <typename F> auto onUiThread(F f);
     void saveConfig(const std::string& filename);
     void updateUIFromConfig();
+    void refreshFallbackLayout();  // while linked: selectable only for an unrecognized net
     egiamp::AmpServerConfig getConfigFromUI() const;
     void populateSampleRateCombo();
     int defaultSampleRateIndex() const;

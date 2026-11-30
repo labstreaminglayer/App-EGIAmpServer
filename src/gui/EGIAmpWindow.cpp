@@ -9,6 +9,7 @@
 #include <QSpinBox>
 #include <QVariantList>
 
+#include <algorithm>
 #include <chrono>
 #include <future>
 
@@ -30,6 +31,11 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     // Populate sample rate dropdown before loading config (which selects an item)
     populateSampleRateCombo();
+    ui->fallbackLayout->addItem("None", -1);
+    for (int code = 0; code <= static_cast<int>(egiamp::NetCode::MCGSN256_1_0); ++code) {
+        ui->fallbackLayout->addItem(
+            QString::fromUtf8(egiamp::netCodeName(static_cast<egiamp::NetCode>(code))), code);
+    }
 
     // Load initial config
     loadConfig(configFile);
@@ -71,6 +77,7 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
     // Field enable/disable connections
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->sampleRateComboBox, &QComboBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->tmsBlanking, &QCheckBox::setEnabled);
+    connect(this, &EGIAmpWindow::fieldsEnabled, ui->fallbackLayout, &QComboBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->serverAddress, &QLineEdit::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->commandPort, &QSpinBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->notificationPort, &QSpinBox::setEnabled);
@@ -92,6 +99,16 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     client_->setSensorCallback([this](egiamp::NetCode code) {
         emit sensorLayoutUpdated(QString::fromUtf8(egiamp::netCodeName(code)));
+        emit netRecognitionUpdated(client_->netRecognized());
+    });
+    connect(this, &EGIAmpWindow::netRecognitionUpdated, this, [this](bool recognized) {
+        netUnrecognized_ = !recognized;
+        refreshFallbackLayout();
+    }, Qt::QueuedConnection);
+    connect(ui->fallbackLayout, &QComboBox::currentIndexChanged, this, [this] {
+        if (client_->isStreaming()) {
+            client_->requestFallbackNetCode(ui->fallbackLayout->currentData().toInt());
+        }
     });
 
     if (baseConfig_.remotePort) {
@@ -154,6 +171,7 @@ void EGIAmpWindow::applyConfig(const egiamp::AmpServerConfig& config) {
     ui->sampleRateComboBox->setCurrentIndex(
         findSampleRateIndex(config.sampleRate, config.fastRecovery));
     ui->tmsBlanking->setChecked(config.tmsBlanking);
+    ui->fallbackLayout->setCurrentIndex(std::max(0, ui->fallbackLayout->findData(config.fallbackNetCode)));
 }
 
 void EGIAmpWindow::saveConfig(const std::string& filename) {
@@ -181,6 +199,7 @@ egiamp::AmpServerConfig EGIAmpWindow::getConfigFromUI() const {
     config.sampleRate = rateData[0].toInt();
     config.fastRecovery = rateData[1].toBool();
     config.tmsBlanking = ui->tmsBlanking->isChecked();
+    config.fallbackNetCode = ui->fallbackLayout->currentData().toInt();
 
     return config;
 }
@@ -292,7 +311,14 @@ void EGIAmpWindow::displayError(QString description) {
     QMessageBox::critical(this, "Error", description, QMessageBox::Ok);
 }
 
+void EGIAmpWindow::refreshFallbackLayout() {
+    if (client_->isStreaming()) {
+        ui->fallbackLayout->setEnabled(netUnrecognized_ && !ui->impedanceCheckBox->isChecked());
+    }
+}
+
 void EGIAmpWindow::unlockUI() {
+    netUnrecognized_ = false;
     ui->linkButton->setEnabled(true);
     ui->statusBar->clearMessage();
     ui->statusBar->setStyleSheet("");
@@ -312,6 +338,7 @@ void EGIAmpWindow::lockUI() {
     ui->impedanceCheckBox->setEnabled(true);
     ui->triggerButton->setEnabled(
         client_->amplifierDetails().amplifierType == egiamp::AmplifierType::NA500);
+    refreshFallbackLayout();
 }
 
 void EGIAmpWindow::shutdownAmpServer() {
@@ -376,6 +403,7 @@ void EGIAmpWindow::toggleImpedanceMode(bool enabled) {
         emit appendStatusMessage("Stopping impedance mode...");
         client_->stopImpedanceMode();
     }
+    refreshFallbackLayout();  // the layout cannot change while impedance is measured
 }
 
 void EGIAmpWindow::populateSampleRateCombo() {

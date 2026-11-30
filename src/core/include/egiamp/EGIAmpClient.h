@@ -74,6 +74,11 @@ public:
     int detectedSampleRate() const { return detectedSampleRate_; }
     bool ampWasRunning() const { return ampWasRunning_; }
     NetCode detectedNetCode() const { return detectedNetCode_; }
+    // Whether the streaming net's code was recognized (true until the stream reports one).
+    bool netRecognized() const { return netRecognized_; }
+    // Change the fallback layout while streaming. The reader thread applies it and, if the
+    // connected net is not recognized, recreates the LSL outlets with that layout.
+    void requestFallbackNetCode(int code) { fallbackRequest_ = code; }
     int physioConnectionStatus() const { return physioConnectionStatus_; }
 
     const AmplifierDetails& amplifierDetails() const { return details_; }
@@ -90,6 +95,7 @@ private:
     void emitError(const std::string& message) const;
     void emitChannelCount(int count) const;
     void emitSensor(NetCode code) const;
+    NetCode resolveNetCode(uint8_t reported) const;
 
     bool queryAmplifierDetails();
     bool waitForAmpPowerOn(int timeoutSeconds);
@@ -133,6 +139,9 @@ private:
     std::atomic<bool> stopFlag_{false};
     std::atomic<bool> sampleRateChangeDetected_{false};  // Set when ntn_AmpStarted received
     std::atomic<bool> impedanceModeActive_{false};  // Dynamic impedance mode state
+    static constexpr int NO_FALLBACK_REQUEST = -2;
+    std::atomic<int> fallbackRequest_{NO_FALLBACK_REQUEST};
+    std::atomic<bool> netRecognized_{true};
     std::atomic<bool> streamLost_{false};       // Data stream died, waiting for recovery
     std::atomic<bool> ampRestarted_{false};     // Recovery complete, reader thread should resume
     std::atomic<int> recoveryAttempts_{0};      // Number of recovery attempts since last success
