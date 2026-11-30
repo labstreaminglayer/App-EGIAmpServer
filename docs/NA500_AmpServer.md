@@ -86,7 +86,10 @@ data on 9879). Only the differences that matter to a client are listed.
   width set by `cmd_SetBncOutPulseWidth <µs>`. Measured with a 100 kHz DAQ: a 0 to 5.0 V pulse, rising in
   under 10 µs, about 6.7% (16/15) longer than set: 100 µs gives 108, 1000 µs gives 1069, 1500 µs gives
   1600, 1600 µs gives 1706.
-- Bits 0 and 1 of the same byte (photocell and audio inputs) read 1 with nothing connected.
+- Bits 0 and 1 of the same byte (photocell and audio RCA inputs) are active-low: they read 1 with
+  nothing connected. A line-level audio source on the audio input clears bit 1 within about 1 ms of a
+  tone's onset (50 mV is enough) and holds it clear for about 195 ms. An audio cable plugged into the
+  photocell input holds bit 0 clear.
 - A BNC pulse fed to the EEG inputs starts moving the EEG on the same sample as the BNC-in event and
   reaches half amplitude about 1.5 samples later (the ADC filter's delay), at 1000 and 4000 Hz.
 

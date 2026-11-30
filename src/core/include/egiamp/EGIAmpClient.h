@@ -154,7 +154,7 @@ private:
     uint64_t lastTimeStamp_ = 0;
     uint64_t lastPacketCounterWithTimeStamp_ = 0;
     uint16_t lastDINValue_ = 0xFFFF;  // DINs are active-low; 0xFFFF = idle
-    bool lastBncIn_ = false;          // NA500 BNC input, reported as DIN bit 16
+    uint8_t lastEventBits_ = 0x03;     // NA500 PHOT/AUDO/BNC-in bits, reported as DIN bits 17/18/16
     // BNC output pulse width last sent on this connection; 0 = output not yet
     // put in manual mode on this connection.
     int bncOutWidthUs_ = 0;
