@@ -1167,6 +1167,18 @@ void EGIAmpClient::readPacketFormat2() {
             header.ampID = big_to_native(header.ampID);
             header.length = big_to_native(header.length);
 
+            // A fallback layout chosen while streaming: if the connected net is not
+            // recognized, close the outlets so they are rebuilt with it below.
+            const int fallback = fallbackRequest_.exchange(NO_FALLBACK_REQUEST);
+            if (fallback != NO_FALLBACK_REQUEST && fallback != config_.fallbackNetCode) {
+                config_.fallbackNetCode = fallback;
+                if (streamer_.hasOutlet() && !netRecognized_ && !impedanceModeActive_) {
+                    emitStatus("Fallback layout changed; recreating LSL outlets.\n");
+                    streamer_.closeOutlet();
+                    dinStreamer_.closeOutlet();
+                }
+            }
+
             int nSamples = header.length / sizeof(PacketFormat2);
             int uniquePackets = 0;
 
@@ -1192,10 +1204,14 @@ void EGIAmpClient::readPacketFormat2() {
 
                 if (!streamer_.hasOutlet()) {
                     // Determine channel count and sensor from net code
+                    netRecognized_ = getChannelCountFromNetCode(static_cast<NetCode>(packet.netCode)) > 0;
                     details_.netCode = resolveNetCode(packet.netCode);
-                    int detectedChannels = getChannelCountFromNetCode(details_.netCode);
-                    if (detectedChannels > 0) {
-                        nChannels = detectedChannels;
+                    const int detectedChannels = getChannelCountFromNetCode(details_.netCode);
+                    nChannels = detectedChannels > 0 ? detectedChannels : details_.channelCount;
+                    if (detectedChannels == 0) {
+                        emitStatus("Net not recognized: streaming without a sensor layout. Choose a "
+                                   "Fallback Layout; changing it later recreates the LSL stream, so "
+                                   "choose it before recording.\n");
                     }
 
                     emitStatus(std::string("Sensor: ") + netCodeName(details_.netCode) + "\n");

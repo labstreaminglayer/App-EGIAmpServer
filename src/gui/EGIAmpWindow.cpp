@@ -98,6 +98,16 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
 
     client_->setSensorCallback([this](egiamp::NetCode code) {
         emit sensorLayoutUpdated(QString::fromUtf8(egiamp::netCodeName(code)));
+        emit netRecognitionUpdated(client_->netRecognized());
+    });
+    connect(this, &EGIAmpWindow::netRecognitionUpdated, this, [this](bool recognized) {
+        netUnrecognized_ = !recognized;
+        refreshFallbackLayout();
+    }, Qt::QueuedConnection);
+    connect(ui->fallbackLayout, &QComboBox::currentIndexChanged, this, [this] {
+        if (client_->isStreaming()) {
+            client_->requestFallbackNetCode(ui->fallbackLayout->currentData().toInt());
+        }
     });
 
     if (baseConfig_.remotePort) {
@@ -298,7 +308,14 @@ void EGIAmpWindow::displayError(QString description) {
     QMessageBox::critical(this, "Error", description, QMessageBox::Ok);
 }
 
+void EGIAmpWindow::refreshFallbackLayout() {
+    if (client_->isStreaming()) {
+        ui->fallbackLayout->setEnabled(netUnrecognized_ && !ui->impedanceCheckBox->isChecked());
+    }
+}
+
 void EGIAmpWindow::unlockUI() {
+    netUnrecognized_ = false;
     ui->linkButton->setEnabled(true);
     ui->statusBar->clearMessage();
     ui->statusBar->setStyleSheet("");
@@ -318,6 +335,7 @@ void EGIAmpWindow::lockUI() {
     ui->impedanceCheckBox->setEnabled(true);
     ui->triggerButton->setEnabled(
         client_->amplifierDetails().amplifierType == egiamp::AmplifierType::NA500);
+    refreshFallbackLayout();
 }
 
 void EGIAmpWindow::shutdownAmpServer() {
@@ -382,6 +400,7 @@ void EGIAmpWindow::toggleImpedanceMode(bool enabled) {
         emit appendStatusMessage("Stopping impedance mode...");
         client_->stopImpedanceMode();
     }
+    refreshFallbackLayout();  // the layout cannot change while impedance is measured
 }
 
 void EGIAmpWindow::populateSampleRateCombo() {

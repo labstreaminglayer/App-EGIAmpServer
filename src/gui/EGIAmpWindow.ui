@@ -138,7 +138,7 @@
        <item row="3" column="1">
         <widget class="QComboBox" name="fallbackLayout">
          <property name="toolTip">
-          <string>Layout to use when the connected net is not recognized (e.g. a previous-generation net on an adapter). A recognized net always takes precedence. Choose the net actually on the head.</string>
+          <string>Layout to use when the connected net is not recognized (e.g. a previous-generation net on an adapter). A recognized net always takes precedence. Choose the net actually on the head. While linked to an unrecognized net, changing it recreates the LSL stream.</string>
          </property>
         </widget>
        </item>
