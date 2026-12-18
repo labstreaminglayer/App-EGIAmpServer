@@ -40,7 +40,8 @@ jobs:
         config:
           - { name: "Ubuntu 22.04", os: ubuntu-22.04 }
           - { name: "Ubuntu 24.04", os: ubuntu-24.04 }
-          - { name: "macOS", os: macos-15, cmake_extra: '-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"' }
+          - { name: "macOS", os: macos-15, macos_min: "12.0", cmake_extra: '-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0' }
+          - { name: "macOS CLI", os: macos-15, artifact: "macos-cli", skip_qt: true, macos_min: "11.0", cmake_extra: '-DEGIAMP_BUILD_GUI=OFF -DEGIAMP_BUILD_MOCK=OFF -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0' }
           - { name: "Windows", os: windows-latest }
 
     steps:
@@ -66,6 +67,7 @@ jobs:
           sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0
 
       - name: Install Qt
+        if: ${{ !matrix.config.skip_qt }}
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
@@ -105,6 +107,50 @@ jobs:
       - name: Install
         run: cmake --install build --config ${{ env.BUILD_TYPE }}
 
+      - name: Verify macOS Binaries
+        if: runner.os == 'macOS'
+        run: |
+          EXPECTED_MIN="${{ matrix.config.macos_min }}"
+          BINARIES=(install/EGIAmpServerCLI)
+          if [[ -f install/EGIAmpServer.app/Contents/MacOS/EGIAmpServer ]]; then
+            BINARIES+=(install/EGIAmpServer.app/Contents/MacOS/EGIAmpServer)
+          fi
+
+          LSL_COUNT=0
+          while IFS= read -r -d '' lsl_bin; do
+            BINARIES+=("$lsl_bin")
+            LSL_COUNT=$((LSL_COUNT + 1))
+          done < <(find install -type f \( -name "liblsl*.dylib" -o -path "*/lsl.framework/Versions/A/lsl" \) -print0)
+
+          if [[ "$LSL_COUNT" -eq 0 ]]; then
+            echo "Error: No bundled liblsl binary found under install/"
+            exit 1
+          fi
+
+          for bin in "${BINARIES[@]}"; do
+            echo "Checking $bin"
+            ARCHS=$(lipo -archs "$bin")
+            echo "  archs: $ARCHS"
+            if [[ " $ARCHS " != *" x86_64 "* || " $ARCHS " != *" arm64 "* ]]; then
+              echo "Error: $bin is missing x86_64 or arm64 (got: $ARCHS)"
+              exit 1
+            fi
+            MINOS_LIST=$(vtool -show-build "$bin" | awk '/minos/ {print $2}')
+            if [[ -z "$MINOS_LIST" ]]; then
+              echo "Error: No minos entry found in $bin"
+              exit 1
+            fi
+            while IFS= read -r minos; do
+              echo "  minos: $minos"
+              if [[ "$minos" != "$EXPECTED_MIN" ]]; then
+                echo "Error: $bin has minos $minos, expected $EXPECTED_MIN"
+                exit 1
+              fi
+            done <<< "$MINOS_LIST"
+          done
+
+          ./install/EGIAmpServerCLI --help
+
       # -----------------------------------------------------------------------
       # Package
       # -----------------------------------------------------------------------
@@ -118,7 +164,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: package-${{ matrix.config.os }}
+          name: package-${{ matrix.config.artifact || matrix.config.os }}
           path: |
             build/*.zip
             build/*.tar.gz
@@ -142,17 +188,28 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: package-macos-15
-          path: packages
+          path: packages/app
 
-      - name: Extract Package
+      - name: Download macOS CLI Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: package-macos-cli
+          path: packages/cli
+
+      - name: Extract Packages
         run: |
-          cd packages
-          tar -xzf *.tar.gz
-          # Move contents out of versioned subdirectory to packages/
-          SUBDIR=$(ls -d EGIAmpServer-*/ | head -1)
-          mv "$SUBDIR"/* .
-          rmdir "$SUBDIR"
-          ls -la
+          for dir in packages/app packages/cli; do
+            echo "=== Extracting $dir ==="
+            (
+              cd "$dir"
+              tar -xzf *.tar.gz
+              rm -f *.tar.gz
+              SUBDIR=$(ls -d EGIAmpServer*/ | head -1)
+              mv "$SUBDIR"/* .
+              rmdir "$SUBDIR"
+              ls -la
+            )
+          done
 
       # -----------------------------------------------------------------------
       # Install Apple Certificates
@@ -206,33 +263,48 @@ jobs:
         env:
           ENTITLEMENTS_FILE: ${{ github.workspace }}/app.entitlements
         run: |
-          APP_PATH=$(find packages -name "*.app" -type d | head -1)
+          APP_PATH=$(find packages/app -maxdepth 1 -name "*.app" -type d | head -1)
           if [[ -n "$APP_PATH" ]]; then
             ./scripts/sign_and_notarize.sh "$APP_PATH" --notarize
           fi
+          if [[ -f packages/app/EGIAmpServerCLI ]]; then
+            ./scripts/sign_and_notarize.sh packages/app/EGIAmpServerCLI --notarize
+          fi
+          ./scripts/sign_and_notarize.sh packages/cli --notarize
 
       # -----------------------------------------------------------------------
       # Repackage
       # -----------------------------------------------------------------------
       - name: Repackage
         run: |
-          cd packages
+          echo "Contents of packages/app:"
+          ls -la packages/app
+          echo "Contents of packages/cli:"
+          ls -la packages/cli
 
-          echo "Contents of packages directory:"
-          ls -la
-
-          rm -f *.tar.gz
+          rm -f packages/*.tar.gz
 
           # The release tag (v1.2.3 -> 1.2.3); a manual run uses the branch name, slashes replaced.
           VERSION="${GITHUB_REF_NAME#v}"
           VERSION="${VERSION//\//-}"
           echo "Detected version: $VERSION"
 
-          tar -cvzf "EGIAmpServer-${VERSION}-macOS_universal-signed.tar.gz" \
-            EGIAmpServer.app EGIAmpServerCLI
+          APP_TAR="packages/EGIAmpServer-${VERSION}-macOS_universal-signed.tar.gz"
+          CLI_TAR="packages/EGIAmpServerCLI-${VERSION}-macOS_universal-signed.tar.gz"
 
-          echo "Created package:"
-          ls -la *.tar.gz
+          (cd packages/app && tar -cvzf "../$(basename "$APP_TAR")" EGIAmpServer.app EGIAmpServerCLI)
+          (cd packages/cli && tar -cvzf "../$(basename "$CLI_TAR")" *)
+
+          for archive in "$APP_TAR" "$CLI_TAR"; do
+            echo "Smoke-testing $archive"
+            VERIFY_DIR=$(mktemp -d)
+            tar -xzf "$archive" -C "$VERIFY_DIR"
+            "$VERIFY_DIR/EGIAmpServerCLI" --help
+            rm -rf "$VERIFY_DIR"
+          done
+
+          echo "Created packages:"
+          ls -la packages/*-signed.tar.gz
 
       - name: Upload Signed Package
         uses: actions/upload-artifact@v6

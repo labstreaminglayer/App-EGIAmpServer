@@ -6,6 +6,13 @@ target_link_libraries(EGIAmpServerCLI PRIVATE
     egiamp_core
 )
 
+# macOS: When bundled alongside the GUI .app, allow EGIAmpServerCLI to find liblsl inside the app bundle.
+if(APPLE AND EGIAMP_BUILD_GUI AND (NOT DEFINED LSL_BUNDLE_DEPENDENCIES OR LSL_BUNDLE_DEPENDENCIES))
+    set_property(TARGET EGIAmpServerCLI APPEND PROPERTY INSTALL_RPATH
+        "@executable_path/${PROJECT_NAME}.app/Contents/Frameworks"
+    )
+endif()
+
 # Post-build: copy config file
 add_custom_command(TARGET EGIAmpServerCLI POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
