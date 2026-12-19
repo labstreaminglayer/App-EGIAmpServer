@@ -171,6 +171,7 @@ void NA500Server::session(const std::atomic<bool>& running) {
     // The DIN enable survives into the next session, as on the device; the BNC
     // input configuration does not.
     streaming_ = false;
+    spo2Enabled_ = false;
     bncInEvents_ = false;
     bncOutManual_ = false;
     comRefMode_ = false;
@@ -300,6 +301,10 @@ std::vector<std::string> NA500Server::execute(const std::string& name, long long
         dinEnabled_ = true;  // the device ignores the value
         return {OK};
     }
+    if (name == "cmd_SetSpo2Enable") {
+        spo2Enabled_ = true;
+        return {OK};
+    }
 
     // Front-end state the mock's synthetic signals depend on (impedance mode).
     const int ch = static_cast<int>(channel);
@@ -375,6 +380,9 @@ void NA500Server::streamLoop() {
             packet.timeStamp = static_cast<uint64_t>(streamStartUs_ + framesSinceStart++ * stepUs);
             packet.netCode = static_cast<uint8_t>(amp_->state().netCode);
             if (!dinEnabled_) packet.digitalInputs = 0;
+            if (!spo2Enabled_) {
+                std::memset(&packet.pib1_aux, 0, sizeof(packet.pib1_aux));
+            }
             if (comRefMode_) {
                 std::fill(std::begin(packet.eegData), std::end(packet.eegData), 0);
             } else if (!bufferedReference_ && !amp_->state().oscillatorGate) {

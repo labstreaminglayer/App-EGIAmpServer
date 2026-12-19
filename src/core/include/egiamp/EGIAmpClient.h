@@ -106,6 +106,7 @@ private:
     void haltAmplifier();
     void enableNA500FrontEnd();  // no-op on other models
     void configureNA500BncInput();  // width before mode; throws on rejection
+    void configureNA500Spo2();      // NA500: cmd_SetSpo2Enable when config_.spo2 is true
 
     void readPacketFormat1();
     void readPacketFormat2();
@@ -130,6 +131,7 @@ private:
     AmpServerConnection connection_;
     LSLStreamer streamer_;
     LSLStreamer dinStreamer_;
+    LSLStreamer spo2Streamer_;
     LSLStreamer impedanceStreamer_;
     LSLStreamer notificationStreamer_;
     AmplifierDetails details_;
@@ -164,6 +166,11 @@ private:
     uint64_t lastPacketCounterWithTimeStamp_ = 0;
     uint16_t lastDINValue_ = 0xFFFF;  // DINs are active-low; 0xFFFF = idle
     uint8_t lastEventBits_ = 0x03;     // NA500 PHOT/AUDO/BNC-in bits, reported as DIN bits 17/18/16
+    bool hasLastSpO2_ = false;
+    uint8_t lastSpO2Status_ = 0;
+    uint8_t lastSpO2Value_ = 0;
+    uint16_t lastSpO2HeartRate_ = 0;
+    uint64_t samplesSinceLastSpO2Push_ = 0;
     // BNC output pulse width last sent on this connection; 0 = output not yet
     // put in manual mode on this connection.
     int bncOutWidthUs_ = 0;

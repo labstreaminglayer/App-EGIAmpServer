@@ -36,12 +36,20 @@ public:
     void createDINOutlet(const std::string& streamName,
                          const std::string& hostname);
 
+    void createSpO2Outlet(const std::string& streamName,
+                          const std::string& hostname,
+                          const AmplifierDetails& details);
+
     void createNotificationOutlet(const std::string& streamName,
                                   const std::string& hostname);
 
     // Push a single DIN event with an explicit timestamp.
     // No timestampOffset_ is applied (DIN is not subject to the FPGA filter).
     void pushDINEvent(int32_t value, double timestamp) const;
+
+    // Push a single SpO2 sample (SpO2 %, HeartRate bpm, raw Status byte) with an
+    // explicit timestamp. No timestampOffset_ is applied.
+    void pushSpO2Sample(float spo2, float heartRate, float status, double timestamp) const;
 
     // Push a notification string with an explicit timestamp.
     void pushNotification(const std::string& text, double timestamp) const;

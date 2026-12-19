@@ -282,6 +282,16 @@ void MockAmplifier::setPhysioConnectionStatus(int status) {
     state_.physioConnectionStatus = status;
 }
 
+void MockAmplifier::setSpo2Connected(bool connected) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.spo2Connected = connected;
+}
+
+bool MockAmplifier::isSpo2Connected() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return state_.spo2Connected;
+}
+
 int64_t MockAmplifier::getStartTime() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return state_.startTime;
@@ -591,6 +601,19 @@ void MockAmplifier::generatePacketFormat2(PacketFormat2_SamplePacket& packet) {
     if (!impedanceMode && (state_.physioConnectionStatus & 0x01) &&
         refActiveAtSample(n - physioDelaySamples, sampleRate)) {
         packet.pib1_Data[0] += static_cast<int32_t>(REF_PHYSIO_PULSE_UV / PHYSIO_SCALE_1_8);
+    }
+
+    if (state_.spo2Connected) {
+        PacketFormat2_PIB_AUX& aux =
+            (state_.amplifierType != AmplifierType::NA500 && state_.physioConnectionStatus == 2)
+                ? packet.pib2_aux
+                : packet.pib1_aux;
+        const uint64_t sec = state_.packetCounter / static_cast<uint64_t>(sampleRate > 0 ? sampleRate : 1000);
+        aux.status = 0x82;
+        aux.sp02 = static_cast<uint8_t>(96 + (sec % 4));
+        const uint16_t hr = static_cast<uint16_t>(68 + (sec % 9));
+        aux.heartRate[0] = static_cast<uint8_t>(hr & 0xFF);
+        aux.heartRate[1] = static_cast<uint8_t>((hr >> 8) & 0xFF);
     }
 
     ++state_.packetCounter;

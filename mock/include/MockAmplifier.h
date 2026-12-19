@@ -65,6 +65,7 @@ struct AmplifierState {
     // Physio16 state
     int physioConnectionStatus = 0; // 0=none, 1=port1, 2=port2, 3=both
     int pibChannelGain[32] = {1};
+    bool spo2Connected = false;
 
     // Timing
     int64_t startTime = 0;  // Microseconds since epoch
@@ -138,6 +139,8 @@ public:
     void setPIBChannelGain(int channel, int gain);
     int getPhysioConnectionStatus() const;
     void setPhysioConnectionStatus(int status);
+    void setSpo2Connected(bool connected);
+    bool isSpo2Connected() const;
 
     // Queries
     int64_t getStartTime() const;

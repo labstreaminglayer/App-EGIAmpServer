@@ -401,6 +401,64 @@ void LSLStreamer::pushDINEvent(const int32_t value, const double timestamp) cons
     }
 }
 
+void LSLStreamer::createSpO2Outlet(const std::string& streamName,
+                                   const std::string& hostname,
+                                   const AmplifierDetails& details) {
+    closeOutlet();
+
+    const std::string sourceId = "EGI_" + hostname + "_SpO2";
+    lsl::stream_info info(streamName, "SpO2", 3,
+                          lsl::IRREGULAR_RATE, lsl::cf_float32, sourceId);
+
+    lsl::xml_element desc = info.desc();
+
+    lsl::xml_element acq = desc.append_child("acquisition");
+    acq.append_child_value("manufacturer", "Magstim EGI");
+    acq.append_child_value("model", amplifierTypeName(details.amplifierType));
+    if (!details.serialNumber.empty()) {
+        acq.append_child_value("serial_number", details.serialNumber);
+    }
+    if (!details.firmwareVersion.empty()) {
+        acq.append_child_value("firmware_version", details.firmwareVersion);
+    }
+
+    lsl::xml_element channels = desc.append_child("channels");
+    {
+        lsl::xml_element ch = channels.append_child("channel");
+        ch.append_child_value("label", "SpO2");
+        ch.append_child_value("type", "SpO2");
+        ch.append_child_value("unit", "percent");
+    }
+    {
+        lsl::xml_element ch = channels.append_child("channel");
+        ch.append_child_value("label", "HeartRate");
+        ch.append_child_value("type", "HeartRate");
+        ch.append_child_value("unit", "bpm");
+    }
+    {
+        lsl::xml_element ch = channels.append_child("channel");
+        ch.append_child_value("label", "Status");
+        ch.append_child_value("type", "Status");
+        ch.append_child_value("unit", "bitmask");
+    }
+
+    desc.append_child("description").append_child_value("note",
+        "Pulse oximetry readings from the amplifier auxiliary data. Emitted on change and at least "
+        "every 1 s. SpO2 and HeartRate are NaN when no valid reading is available (raw SpO2 of 0 "
+        "or >=127; raw HeartRate of 0 or >=511). Status is the raw auxiliary status byte (0 when "
+        "disabled or no sensor is attached).");
+
+    outlet_ = std::make_unique<lsl::stream_outlet>(info, 0);
+}
+
+void LSLStreamer::pushSpO2Sample(const float spo2, const float heartRate,
+                                 const float status, const double timestamp) const {
+    if (outlet_) {
+        const float sample[3] = {spo2, heartRate, status};
+        outlet_->push_sample(sample, timestamp);
+    }
+}
+
 void LSLStreamer::createNotificationOutlet(const std::string& streamName,
                                             const std::string& hostname) {
     closeOutlet();

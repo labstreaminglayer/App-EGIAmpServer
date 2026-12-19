@@ -36,6 +36,7 @@ The CLI provides a lightweight alternative to the GUI:
 - `--sample-rate <hz>` - Sample rate in Hz (default: 1000). Forces amplifier to this rate if already running at a different rate. Valid rates depend on the amplifier model — see [Sample Rate Modes](#sample-rate-modes). Unsupported combinations are rejected with an error before the amplifier is touched.
 - `--fast-recovery` - Use native rate mode (no FPGA anti-alias filter) for lower latency. See [Sample Rate Modes](#sample-rate-modes).
 - `--tms-blanking` - NA500: blank the EEG for 1 ms at each BNC input edge (off by default; see [BNC input blanking](#net-amps-500-ges-500-support))
+- `--spo2` - Stream SpO2, heart rate, and status on a separate `_SpO2` LSL stream (off by default; see [SpO2 / Heart Rate](#spo2--heart-rate))
 - `--impedance` - Enable impedance testing mode
 - `--native-format` - Transmit raw int32 ADC counts instead of float microvolts
 - `--remote-port <port>` - Serve [remote control](#remote-control) commands on 127.0.0.1:`<port>`; the CLI then keeps running until Ctrl+C, even when unlinked or if the initial link fails
@@ -58,6 +59,9 @@ The CLI provides a lightweight alternative to the GUI:
 
 # Decimated mode — timestamp compensation is applied automatically
 ./EGIAmpServerCLI --address 10.10.10.51 --sample-rate 1000
+
+# With SpO2 / heart-rate stream
+./EGIAmpServerCLI --address 10.10.10.51 --spo2
 ```
 
 ## Connecting to an Already-Running Amplifier
@@ -159,6 +163,7 @@ Differences from the NA400 that this app handles automatically:
 - **Triggers**: the app enables the NA500's DB9 digital inputs (without that they read as all 16 active) and its BNC input. Each rising edge on BNC in appears in the `_DIN` stream as bit 16 (value `0x10000`) for 1 ms, alongside the 16 DB9 bits. The photocell (PHOT) and audio (AUDIO) RCA inputs appear as bit 17 (`0x20000`) and bit 18 (`0x40000`) while active. The audio input becomes active within about 1 ms of a tone's onset and stays active for about 195 ms. The photocell input is idle when unplugged. Because the event lasts 1 ms, only edges falling within 1 ms before a sample are reported when the sample period is longer: about 25% at 250 Hz and 50% at 500 Hz in native mode. In decimated mode, about 8% are reported at 1000 Hz and none at 250 or 500 Hz. All are reported at 1000 Hz native and at 2000 Hz and above. Use the DB9 inputs at low rates. The EEG trails a BNC-in event by the ADC filter's delay, which the app corrects (see [Timestamp Compensation](#timestamp-compensation)).
 - **BNC input blanking**: off by default: the connector sets `cmd_SetBncInMode` = 1, which reports input events only. With `--tms-blanking`, the GUI's *TMS blanking* box, `<tmsblanking>true</tmsblanking>` or the remote `set tms_blanking 1`, it sends `cmd_SetBlankingPulseWidth` = 1000 µs and then `cmd_SetBncInMode` = 2, which blanks the EEG for 1 ms at each edge and still reports the event. The mode is applied at stream setup, including when joining an already-running amplifier; reinitialization reapplies it. Blanking stays enabled between pulses. Modes 0, 1 and 3 disable blanking. Setup fails if either command is rejected. The mock preserves BNC events in mode 2 but does not simulate analog EEG gating.
 - **Quiet mode**: the connector sends `cmd_SetQuietMode` 1 at stream setup, so the front light stays off while recording, like Net Station's option. It takes a few seconds to take effect.
+- **SpO2**: off by default. With `--spo2`, the GUI's *Stream SpO2* box, `<spo2>true</spo2>`, or the remote `set spo2 1`, the connector sends `cmd_SetSpo2Enable` at stream setup (and after impedance reference measurement) and publishes readings on a separate `_SpO2` LSL stream (see [SpO2 / Heart Rate](#spo2--heart-rate)). Enable only when an SpO2 sensor is attached.
 - **Unrecognized nets**: if the amplifier reports a net code the connector does not recognize (for example a previous-generation net on an adapter), it streams 256 channels with no layout, and impedance scanning cannot tile. Choose the net in the GUI's *Fallback Layout* (or set `<fallbacknetcode>`, 0-10, in the config) to use that layout instead: its channel count, electrode positions and impedance tiling. A recognized net always takes precedence. The dropdown stays selectable while linked to an unrecognized net: changing it recreates the LSL outlets without restarting the amplifier, so recorders see a new stream; choose it before recording, and not while impedance is measured. Choosing the wrong net mislabels channels and drops any above its channel count.
 - **BNC output trigger**: the GUI's *BNC Trigger* button (enabled while linked to an NA500) and the remote control `trigger` command send a TTL pulse (0 to 5 V) on the BNC output: 1 ms by default, or 100-1600 µs via `trigger <width_us>`. The amplifier makes each pulse about 6.7% longer than set (a 1 ms setting measures 1.07 ms); the app sends the width as is, as Net Station does. Cable BNC out to BNC in to see each pulse in the `_DIN` stream. The mock (`--amp-type NA500`) loops its BNC output back to its BNC input.
 - **Clock**: the NA500 stamps packets with its own clock, which is not synchronized; the app sets it with `cmd_SetAmpTime` at power-on, as Net Station does.
@@ -387,8 +392,8 @@ The protocol is line based: send one command per line, read one reply line, `OK[
 
 | Command | Effect |
 |---------|--------|
-| `status` | `OK linked=0/1 impedance=0/1 address=... command_port=... notification_port=... data_port=... sample_rate=... fast_recovery=0/1 tms_blanking=0/1`, plus `amplifier=... serial=... net=...` while linked |
-| `set <key> <value>` | Change a setting while unlinked: `address`, `command_port`, `notification_port`, `data_port`, `sample_rate`, `fast_recovery` (0/1), `tms_blanking` (0/1). In the CLI, a rate set this way is forced as with `--sample-rate`; the GUI attaches to a running amplifier as is. |
+| `status` | `OK linked=0/1 impedance=0/1 address=... command_port=... notification_port=... data_port=... sample_rate=... fast_recovery=0/1 tms_blanking=0/1 spo2=0/1`, plus `amplifier=... serial=... net=...` while linked |
+| `set <key> <value>` | Change a setting while unlinked: `address`, `command_port`, `notification_port`, `data_port`, `sample_rate`, `fast_recovery` (0/1), `tms_blanking` (0/1), `spo2` (0/1). In the CLI, a rate set this way is forced as with `--sample-rate`; the GUI attaches to a running amplifier as is. |
 | `load <file>` / `save <file>` | Load (while unlinked) or save a configuration file |
 | `link` / `unlink` | Start / stop streaming |
 | `impedance on` / `impedance off` | Impedance mode, while linked |
@@ -466,6 +471,25 @@ The NA400/NA410 amplifiers have a 16-bit digital I/O port with active-low inputs
 The NA500's DIN register idles at raw `0` (the NA400 idles at raw `0xFFFF`); its input polarity has not yet been verified with a working trigger source. Its BNC "sync in" connector expects TTL-level pulses (a line-level audio output is not sufficient to drive it).
 
 The `cmd_SetDigitalInOutDirection` command can configure specific bits for output if needed on the NA400 (consult EGI documentation). Do **not** send it to an NA500 — firmware 0.4.9 crashed when it was issued during testing.
+
+## SpO2 / Heart Rate
+
+When enabled (`--spo2`, the GUI's *Stream SpO2* checkbox, `<spo2>true</spo2>` in the config file, or remote `set spo2 1`), pulse oximetry readings from the Packet Format 2 auxiliary fields are published on a separate LSL stream. This is off by default so `cmd_SetSpo2Enable` is only sent to an NA500 when a sensor is attached.
+
+### Stream Details
+
+- **Name**: `<streamName>_SpO2` (e.g. `EGINetAmp_51_SpO2`)
+- **Type**: `SpO2`
+- **Format**: `float32`
+- **Rate**: Irregular (pushed on every change and at least every 1 s)
+- **Channels**: 3
+  1. `SpO2` (`percent`) — `1` to `100`, or `NaN` when no valid reading is available (raw `0` or `>= 127`)
+  2. `HeartRate` (`bpm`) — `1` to `510`, or `NaN` when no valid reading is available (raw `0` or `>= 511`)
+  3. `Status` (`bitmask`) — raw auxiliary status byte (`0` when disabled or no sensor is attached)
+
+On the NA500, readings are taken from `pib1_aux` and require `cmd_SetSpo2Enable` (sent automatically at stream setup, on passive recovery, and after impedance reference measurement). On NA400/NA410 amplifiers with Physio16, readings are taken from `pib1_aux` (or `pib2_aux` when only port 2 is connected or port 1 status is 0 while port 2 is non-zero). Packet Format 1 amplifiers do not include SpO2 data.
+
+To test without hardware, run `MockAmpServer --amp-type NA500 --spo2` (or `--amp-type NA400 --physio 1 --spo2`).
 
 # Acknowledgements
 This application was written to behave near-identically to the BCI2000 AmpServer module that was originally created by EGI.

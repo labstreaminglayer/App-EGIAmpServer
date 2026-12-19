@@ -28,6 +28,7 @@ void printUsage(const char* programName) {
               << "  -n, --net-code CODE Net code: GSN64, GSN128, GSN256, HGSN32, etc. (default: GSN256)\n"
               << "  -s, --serial NUM    Serial number (default: MOCK12345678)\n"
               << "  -p, --physio STATUS Physio16 connection status: 0, 1, 2, or 3 (default: 0)\n"
+              << "  --spo2              Simulate a connected SpO2 sensor in auxiliary data\n"
               << "  --cmd-port PORT     Command port (default: 9877)\n"
               << "  --notify-port PORT  Notification port (default: 9878)\n"
               << "  --data-port PORT    Data stream port (default: 9879)\n"
@@ -73,6 +74,7 @@ int main(int argc, char* argv[]) {
     mock::NetCode netCode = mock::NetCode::GSN256_2_0;
     std::string serialNumber = "MOCK12345678";
     int physioStatus = 0;
+    bool spo2Connected = false;
     uint16_t cmdPort = mock::COMMAND_PORT;
     uint16_t notifyPort = mock::NOTIFICATION_PORT;
     uint16_t dataPort = mock::DATA_PORT;
@@ -93,6 +95,8 @@ int main(int argc, char* argv[]) {
             serialNumber = argv[++i];
         } else if ((arg == "-p" || arg == "--physio") && i + 1 < argc) {
             physioStatus = std::stoi(argv[++i]);
+        } else if (arg == "--spo2") {
+            spo2Connected = true;
         } else if (arg == "--cmd-port" && i + 1 < argc) {
             cmdPort = static_cast<uint16_t>(std::stoi(argv[++i]));
         } else if (arg == "--notify-port" && i + 1 < argc) {
@@ -114,6 +118,7 @@ int main(int argc, char* argv[]) {
               << " (" << mock::getChannelCountFromNetCode(netCode) << " channels)" << std::endl;
     std::cout << "Serial Number: " << serialNumber << std::endl;
     std::cout << "Physio16 Status: " << physioStatus << std::endl;
+    std::cout << "SpO2 Sensor: " << (spo2Connected ? "connected" : "disconnected") << std::endl;
     std::cout << std::endl;
 
     try {
@@ -126,6 +131,7 @@ int main(int argc, char* argv[]) {
         amplifier->setNetCode(netCode);
         amplifier->setSerialNumber(serialNumber);
         amplifier->setPhysioConnectionStatus(physioStatus);
+        amplifier->setSpo2Connected(spo2Connected);
 
         // The NA500's AmpServer is session based (one client per port, no ECI)
         // and is emulated separately; see NA500Server.h.
