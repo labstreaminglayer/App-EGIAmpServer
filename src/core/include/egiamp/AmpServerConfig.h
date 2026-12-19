@@ -21,6 +21,7 @@ struct AmpServerConfig {
     // previous-generation net on an adapter; -1 = none. A recognized net always wins.
     int fallbackNetCode = -1;
     bool tmsBlanking = false;      // NA500: blank the EEG for 1 ms at each BNC-in edge (BNC mode 2)
+    bool spo2 = false;             // Stream SpO2 / heart rate on a separate _SpO2 LSL stream
     // Amount the Physio16 (PNS/PIB) stream is delayed to realign it with the
     // FPGA-filtered EEG in decimated mode. The PIB path leads the EEG by a fixed
     // 33 ms physical delay (measured 300 s DIN+EEG+Physio16 sweep, corroborated

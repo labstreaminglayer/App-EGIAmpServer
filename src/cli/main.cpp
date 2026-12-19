@@ -70,6 +70,7 @@ void printUsage(const char* programName) {
               << "  --sample-rate <hz> Sample rate (default: 1000)\n"
               << "  --fast-recovery    Use native rate for lower latency (no FPGA anti-alias filter)\n"
               << "  --tms-blanking     NA500: blank the EEG for 1 ms at each BNC input edge\n"
+              << "  --spo2             Stream SpO2 / heart rate on a separate _SpO2 LSL stream\n"
               << "  --impedance        Enable impedance testing mode (default: disabled)\n"
               << "  --native-format    Transmit raw int32 ADC counts instead of float microvolts\n"
               << "  --remote-port <p>  Serve remote control commands on 127.0.0.1:<p> and keep\n"
@@ -109,6 +110,8 @@ int main(int argc, char* argv[]) {
             config.forceSampleRate = true;  // Fast recovery implies forcing the rate
         } else if (arg == "--tms-blanking") {
             config.tmsBlanking = true;
+        } else if (arg == "--spo2") {
+            config.spo2 = true;
         } else if (arg == "--impedance") {
             config.impedance = true;
         } else if (arg == "--native-format") {
@@ -198,6 +201,7 @@ int main(int argc, char* argv[]) {
               << "  Amplifier ID: " << config.amplifierId << "\n"
               << "  Sample Rate: " << config.sampleRate << " Hz\n"
               << "  Impedance Mode: " << (config.impedance ? "enabled" : "disabled") << "\n"
+              << "  SpO2 Stream: " << (config.spo2 ? "enabled" : "disabled") << "\n"
               << "  Data Format: " << (config.nativeFormat ? "native (int32 counts)" : "microvolts (float32)") << "\n"
               << "Press Ctrl+C to stop.\n\n";
 

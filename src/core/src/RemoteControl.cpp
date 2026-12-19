@@ -10,7 +10,7 @@ namespace {
 
 const char* HELP =
     "OK commands: status | set <address|command_port|notification_port|data_port|sample_rate|"
-    "fast_recovery|tms_blanking> <value> | load <file> | save <file> | link | unlink | impedance <on|off> | "
+    "fast_recovery|tms_blanking|spo2> <value> | load <file> | save <file> | link | unlink | impedance <on|off> | "
     "trigger [width_us] | shutdown_ampserver | help";
 
 std::string result(const std::string& error) {
@@ -46,7 +46,7 @@ std::string handleRemoteCommand(RemoteControlTarget& target, const std::string& 
                 << " address=" << c.serverAddress << " command_port=" << c.commandPort
                 << " notification_port=" << c.notificationPort << " data_port=" << c.dataPort
                 << " sample_rate=" << c.sampleRate << " fast_recovery=" << c.fastRecovery
-                << " tms_blanking=" << c.tmsBlanking;
+                << " tms_blanking=" << c.tmsBlanking << " spo2=" << c.spo2;
             if (linked) {
                 const auto& d = client.amplifierDetails();
                 std::string model = amplifierTypeName(d.amplifierType);
@@ -79,6 +79,8 @@ std::string handleRemoteCommand(RemoteControlTarget& target, const std::string& 
                     c.forceSampleRate = true;
                 } else if (key == "tms_blanking") {
                     c.tmsBlanking = parseInt(value, 0, 1) == 1;
+                } else if (key == "spo2") {
+                    c.spo2 = parseInt(value, 0, 1) == 1;
                 } else return "ERROR unknown setting: " + key;
             }
             target.setConfig(c);

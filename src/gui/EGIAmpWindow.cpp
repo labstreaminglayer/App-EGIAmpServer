@@ -77,6 +77,7 @@ EGIAmpWindow::EGIAmpWindow(QWidget* parent, const std::string& configFile)
     // Field enable/disable connections
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->sampleRateComboBox, &QComboBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->tmsBlanking, &QCheckBox::setEnabled);
+    connect(this, &EGIAmpWindow::fieldsEnabled, ui->spo2CheckBox, &QCheckBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->fallbackLayout, &QComboBox::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->serverAddress, &QLineEdit::setEnabled);
     connect(this, &EGIAmpWindow::fieldsEnabled, ui->commandPort, &QSpinBox::setEnabled);
@@ -171,6 +172,7 @@ void EGIAmpWindow::applyConfig(const egiamp::AmpServerConfig& config) {
     ui->sampleRateComboBox->setCurrentIndex(
         findSampleRateIndex(config.sampleRate, config.fastRecovery));
     ui->tmsBlanking->setChecked(config.tmsBlanking);
+    ui->spo2CheckBox->setChecked(config.spo2);
     ui->fallbackLayout->setCurrentIndex(std::max(0, ui->fallbackLayout->findData(config.fallbackNetCode)));
 }
 
@@ -199,6 +201,7 @@ egiamp::AmpServerConfig EGIAmpWindow::getConfigFromUI() const {
     config.sampleRate = rateData[0].toInt();
     config.fastRecovery = rateData[1].toBool();
     config.tmsBlanking = ui->tmsBlanking->isChecked();
+    config.spo2 = ui->spo2CheckBox->isChecked();
     config.fallbackNetCode = ui->fallbackLayout->currentData().toInt();
 
     return config;

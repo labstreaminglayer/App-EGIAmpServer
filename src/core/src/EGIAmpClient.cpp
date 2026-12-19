@@ -2,8 +2,10 @@
 #include "egiamp/Endian.h"
 #include "egiamp/FilterDelays.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <limits>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -123,6 +125,7 @@ bool EGIAmpClient::cmd_ImpedanceAcquisitionState() {
     impedanceMeasurement_->setSampleRate(config_.sampleRate);
     impedanceMeasurement_->setScalingFactor(details_.scalingFactor);
     impedanceMeasurement_->setNA500(details_.amplifierType == AmplifierType::NA500);
+    impedanceMeasurement_->setSpo2Enabled(config_.spo2);
     if (details_.amplifierType == AmplifierType::NA500) {
         // Net Station's ideal signal; the NA500's drive measures 5036 uV p-p on
         // every channel, while self-calibration catches a switching transient.
@@ -549,6 +552,7 @@ void EGIAmpClient::enableNA500FrontEnd() {
         // Quiet mode turns the front light off while recording, like Net Station's option.
         connection_.sendCommand("cmd_SetQuietMode", config_.amplifierId, 0, "1");
         configureNA500BncInput();
+        configureNA500Spo2();
         // Physio gains persist on the amp across sessions; pin them to 12, the
         // power-on default, which the physio scaling assumes (same as the EEG's).
         for (int ch = 0; ch < 16; ch++) {
@@ -582,6 +586,15 @@ void EGIAmpClient::configureNA500BncInput() {
         throw std::runtime_error("Failed to enable BNC input TMS blanking");
     }
     emitStatus("BNC input: TMS blanking enabled (1000 us), with input events.\n");
+}
+
+void EGIAmpClient::configureNA500Spo2() {
+    if (details_.amplifierType != AmplifierType::NA500 || !config_.spo2) return;
+    if (!commandCompleted(connection_.sendCommand("cmd_SetSpo2Enable",
+            config_.amplifierId, 0, "1"))) {
+        throw std::runtime_error("Failed to enable SpO2 input");
+    }
+    emitStatus("SpO2 input enabled (NA500).\n");
 }
 
 void EGIAmpClient::haltAmplifier() {
@@ -618,9 +631,15 @@ void EGIAmpClient::haltAmplifier() {
     // Close the LSL outlets so next session starts fresh
     streamer_.closeOutlet();
     dinStreamer_.closeOutlet();
+    spo2Streamer_.closeOutlet();
     impedanceStreamer_.closeOutlet();
     lastDINValue_ = 0xFFFF;  // DINs are active-low; 0xFFFF = idle (no inputs)
     lastEventBits_ = 0x03;  // photocell and audio idle high
+    hasLastSpO2_ = false;
+    lastSpO2Status_ = 0;
+    lastSpO2Value_ = 0;
+    lastSpO2HeartRate_ = 0;
+    samplesSinceLastSpO2Push_ = 0;
     streamLost_ = false;
     ampRestarted_ = false;
     recoveryAttempts_ = 0;
@@ -722,6 +741,7 @@ bool EGIAmpClient::startStreaming() {
             emitStatus("Amplifier is already running, skipping initialization.\n");
             weInitializedAmp_ = false;
             configureNA500BncInput();
+        configureNA500Spo2();
 
             // Use detected sample rate if available
             if (detectedRate > 0) {
@@ -878,6 +898,7 @@ bool EGIAmpClient::startImpedanceMode() {
     impedanceMeasurement_->setSampleRate(config_.sampleRate);
     impedanceMeasurement_->setScalingFactor(details_.scalingFactor);
     impedanceMeasurement_->setNA500(details_.amplifierType == AmplifierType::NA500);
+    impedanceMeasurement_->setSpo2Enabled(config_.spo2);
     if (details_.amplifierType == AmplifierType::NA500) {
         // Net Station's ideal signal; the NA500's drive measures 5036 uV p-p on
         // every channel, while self-calibration catches a switching transient.
@@ -1188,6 +1209,9 @@ void EGIAmpClient::readPacketFormat2() {
                     emitStatus("Fallback layout changed; recreating LSL outlets.\n");
                     streamer_.closeOutlet();
                     dinStreamer_.closeOutlet();
+                    spo2Streamer_.closeOutlet();
+                    hasLastSpO2_ = false;
+                    samplesSinceLastSpO2Push_ = 0;
                 }
             }
 
@@ -1201,6 +1225,10 @@ void EGIAmpClient::readPacketFormat2() {
             // DIN change events (value + sample index within batch)
             struct DINEvent { int32_t value; int sampleIndex; };
             std::vector<DINEvent> dinEvents;
+
+            // SpO2 events (raw auxiliary values + sample index within batch)
+            struct SpO2Event { uint8_t status; uint8_t sp02; uint16_t heartRate; int sampleIndex; };
+            std::vector<SpO2Event> spo2Events;
 
             for (int s = 0; s < nSamples && stream.good(); s++) {
                 PacketFormat2 packet{};
@@ -1253,6 +1281,13 @@ void EGIAmpClient::readPacketFormat2() {
 
                     // Create separate DIN event stream (irregular rate, no filter delay)
                     dinStreamer_.createDINOutlet(streamName + "_DIN", config_.serverAddress);
+
+                    // Create separate SpO2 stream if requested (irregular rate, no filter delay)
+                    if (config_.spo2) {
+                        spo2Streamer_.createSpO2Outlet(streamName + "_SpO2", config_.serverAddress, details_);
+                        hasLastSpO2_ = false;
+                        samplesSinceLastSpO2Push_ = 0;
+                    }
 
                     // Apply timestamp offset + physio delay for filter compensation
                     applyAlignment(physioChannelCount);
@@ -1334,6 +1369,7 @@ void EGIAmpClient::readPacketFormat2() {
                                 // Recreate LSL outlets with new rate
                                 streamer_.closeOutlet();
                                 dinStreamer_.closeOutlet();
+                                spo2Streamer_.closeOutlet();
                                 std::string streamName = config_.streamName();
                                 int physioChCount = (physioConnectionStatus_ == 3) ? 32 :
                                                     (physioConnectionStatus_ > 0) ? 16 : 0;
@@ -1344,6 +1380,11 @@ void EGIAmpClient::readPacketFormat2() {
                                                            details_.amplifierType, config_.sampleRate,
                                                            config_.fastRecovery)));
                                 dinStreamer_.createDINOutlet(streamName + "_DIN", config_.serverAddress);
+                                if (config_.spo2) {
+                                    spo2Streamer_.createSpO2Outlet(streamName + "_SpO2", config_.serverAddress, details_);
+                                    hasLastSpO2_ = false;
+                                    samplesSinceLastSpO2Push_ = 0;
+                                }
 
                                 // Apply timestamp offset + physio delay for the new rate
                                 applyAlignment(physioChCount);
@@ -1459,6 +1500,38 @@ void EGIAmpClient::readPacketFormat2() {
                     lastEventBits_ = eventBits;
                 }
 
+                if (config_.spo2) {
+                    // NA500 always carries SpO2 in pib1_aux. Non-NA500 Physio16 uses
+                    // pib2_aux if only port 2 is connected (or if port 1 has no aux data
+                    // while port 2 does).
+                    const PacketFormat2_PIB_AUX* aux = &packet.pib1_aux;
+                    if (details_.amplifierType != AmplifierType::NA500) {
+                        if (physioConnectionStatus_ == 2 ||
+                            ((physioConnectionStatus_ & 0x02) &&
+                             packet.pib1_aux.status == 0 && packet.pib2_aux.status != 0)) {
+                            aux = &packet.pib2_aux;
+                        }
+                    }
+                    const uint8_t status = aux->status;
+                    const uint8_t rawSpO2 = aux->sp02;
+                    const uint16_t rawHr = static_cast<uint16_t>(aux->heartRate[0]) |
+                                           (static_cast<uint16_t>(aux->heartRate[1]) << 8);
+                    const uint64_t heartbeatSamples =
+                        static_cast<uint64_t>(std::max(1, config_.sampleRate));
+                    if (!hasLastSpO2_ ||
+                        status != lastSpO2Status_ ||
+                        rawSpO2 != lastSpO2Value_ ||
+                        rawHr != lastSpO2HeartRate_ ||
+                        ++samplesSinceLastSpO2Push_ >= heartbeatSamples) {
+                        spo2Events.push_back({status, rawSpO2, rawHr, uniquePackets - 1});
+                        hasLastSpO2_ = true;
+                        lastSpO2Status_ = status;
+                        lastSpO2Value_ = rawSpO2;
+                        lastSpO2HeartRate_ = rawHr;
+                        samplesSinceLastSpO2Push_ = 0;
+                    }
+                }
+
                 // Feed samples to impedance measurement if impedance mode is active
                 if (impedanceModeActive_ && impedanceMeasurement_) {
                     impedanceMeasurement_->feedSample(packet);
@@ -1481,6 +1554,20 @@ void EGIAmpClient::readPacketFormat2() {
                 for (const auto& ev : dinEvents) {
                     double t = batchTimestamp - (uniquePackets - 1 - ev.sampleIndex) * sampleInterval;
                     dinStreamer_.pushDINEvent(ev.value, t);
+                }
+            }
+
+            if (!spo2Events.empty() && uniquePackets > 0) {
+                const double sampleInterval = 1.0 / config_.sampleRate;
+                for (const auto& ev : spo2Events) {
+                    const double t = batchTimestamp - (uniquePackets - 1 - ev.sampleIndex) * sampleInterval;
+                    const float spo2Val = (ev.sp02 >= 1 && ev.sp02 <= 100)
+                                              ? static_cast<float>(ev.sp02)
+                                              : std::numeric_limits<float>::quiet_NaN();
+                    const float hrVal = (ev.heartRate >= 1 && ev.heartRate < 511)
+                                            ? static_cast<float>(ev.heartRate)
+                                            : std::numeric_limits<float>::quiet_NaN();
+                    spo2Streamer_.pushSpO2Sample(spo2Val, hrVal, static_cast<float>(ev.status), t);
                 }
             }
         }
@@ -1516,6 +1603,8 @@ void EGIAmpClient::readPacketFormat2() {
         rateCheckSampleCount = 0;
         lastTimeStamp_ = 0;
         lastPacketCounterWithTimeStamp_ = 0;
+        hasLastSpO2_ = false;
+        samplesSinceLastSpO2Push_ = 0;
         ampRestarted_ = false;
         nChannels = details_.channelCount;
         // Drop buffered pre-loss physio so it isn't emitted into post-recovery EEG.
@@ -1656,8 +1745,13 @@ bool EGIAmpClient::attemptRecovery(const bool reinitialize) {
         if (needsNewOutlet) {
             streamer_.closeOutlet();
             dinStreamer_.closeOutlet();
+            spo2Streamer_.closeOutlet();
         } else if (streamer_.hasOutlet()) {
             emitStatus("Reusing existing LSL outlet (settings unchanged).\n");
+        }
+
+        if (!reinitialize) {
+            configureNA500Spo2();
         }
 
         // Start listening for data on the new stream (no-op on the NA500,
@@ -1771,6 +1865,9 @@ void EGIAmpClient::readPacketFormat1() {
                 streamer_.createOutlet(streamName, nChannels + 1, 0, 0,
                                        config_.sampleRate, config_.serverAddress, details_,
                                        false);  // Format1 is always float
+                if (config_.spo2) {
+                    emitStatus("SpO2 is not supported on Packet Format 1 amplifiers.\n");
+                }
             }
 
             // Convert endianness and accumulate sample

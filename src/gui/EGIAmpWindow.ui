@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>360</width>
-    <height>532</height>
+    <height>560</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -115,14 +115,24 @@
          </property>
         </widget>
        </item>
-       <item row="2" column="0">
+       <item row="2" column="1">
+        <widget class="QCheckBox" name="spo2CheckBox">
+         <property name="text">
+          <string>Stream SpO2</string>
+         </property>
+         <property name="toolTip">
+          <string>Publish SpO2, heart rate, and status on a separate _SpO2 LSL stream (NA500 and Physio16). Enable only when an SpO2 sensor is connected.</string>
+         </property>
+        </widget>
+       </item>
+       <item row="3" column="0">
         <widget class="QLabel" name="label_9">
          <property name="text">
           <string>Sensor Layout</string>
          </property>
         </widget>
        </item>
-       <item row="2" column="1">
+       <item row="3" column="1">
         <widget class="QLineEdit" name="sensorLayout">
          <property name="minimumSize">
           <size>
@@ -138,14 +148,14 @@
          </property>
         </widget>
        </item>
-       <item row="3" column="0">
+       <item row="4" column="0">
         <widget class="QLabel" name="labelFallbackLayout">
          <property name="text">
           <string>Fallback Layout</string>
          </property>
         </widget>
        </item>
-       <item row="3" column="1">
+       <item row="4" column="1">
         <widget class="QComboBox" name="fallbackLayout">
          <property name="toolTip">
           <string>Layout to use when the connected net is not recognized (e.g. a previous-generation net on an adapter). A recognized net always takes precedence. Choose the net actually on the head. While linked to an unrecognized net, changing it recreates the LSL stream.</string>

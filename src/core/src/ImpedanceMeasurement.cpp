@@ -486,6 +486,9 @@ ChannelImpedance ImpedanceMeasurement::measureReference() {
         sendCommand("cmd_SetCOMAndRefForMeasurement", 0, "0");
         std::this_thread::sleep_for(settle);
         sendCommand("cmd_SetDinEnable", 0, "1");
+        if (spo2Enabled_) {
+            sendCommand("cmd_SetSpo2Enable", 0, "1");
+        }
         setupImpedanceState();  // back to all channels driving
     } else {
         // Put reference in measurement mode
