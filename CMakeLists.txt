@@ -188,9 +188,15 @@ install(FILES ampserver_config.cfg DESTINATION "${_install_dest}")
 # =============================================================================
 # Bundle liblsl with the application
 # =============================================================================
+if(APPLE AND NOT EGIAMP_BUILD_GUI)
+    set(_lsl_framework_dest "${INSTALL_BINDIR}/Frameworks")
+else()
+    set(_lsl_framework_dest "${INSTALL_BINDIR}/${PROJECT_NAME}.app/Contents/Frameworks")
+endif()
+
 LSL_install_liblsl(
     DESTINATION "${INSTALL_LIBDIR}"
-    FRAMEWORK_DESTINATION "${INSTALL_BINDIR}/${PROJECT_NAME}.app/Contents/Frameworks"
+    FRAMEWORK_DESTINATION "${_lsl_framework_dest}"
 )
 
 # =============================================================================
@@ -222,6 +228,25 @@ if(APPLE AND EGIAMP_BUILD_GUI)
         ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/app.entitlements"
         BUNDLE
     )
+elseif(APPLE AND EGIAMP_BUILD_CLI)
+    # Re-sign plain liblsl dylibs if CPack stripped them before LSL_codesign signs the CLI.
+    if(LSL_BUNDLE_DEPENDENCIES)
+        install(CODE "
+            file(GLOB _lsl_dylibs \"\${CMAKE_INSTALL_PREFIX}/${INSTALL_LIBDIR}/liblsl*.dylib\")
+            foreach(_dylib IN LISTS _lsl_dylibs)
+                if(NOT IS_SYMLINK \"\${_dylib}\")
+                    execute_process(COMMAND codesign --force --sign - \"\${_dylib}\")
+                endif()
+            endforeach()
+        ")
+    endif()
+
+    LSL_codesign(
+        TARGET "EGIAmpServerCLI"
+        DESTINATION "${INSTALL_BINDIR}"
+        ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/app.entitlements"
+        FRAMEWORK "Frameworks/lsl.framework"
+    )
 endif()
 
 # Post-build commands for copying config file are in subdirectory CMakeLists.txt
@@ -232,12 +257,18 @@ endif()
 LSL_get_target_arch()
 LSL_get_os_name()
 
-set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
+if(NOT EGIAMP_BUILD_GUI AND EGIAMP_BUILD_CLI)
+    set(_package_name "${PROJECT_NAME}CLI")
+else()
+    set(_package_name "${PROJECT_NAME}")
+endif()
+
+set(CPACK_PACKAGE_NAME "${_package_name}")
 set(CPACK_PACKAGE_VERSION "${EGIAMP_VERSION_FULL}")
 set(CPACK_PACKAGE_VENDOR "Labstreaminglayer")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
 set(CPACK_PACKAGE_HOMEPAGE_URL "${PROJECT_HOMEPAGE_URL}")
-set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${EGIAMP_VERSION_FULL}-${LSL_OS}_${LSL_ARCH}")
+set(CPACK_PACKAGE_FILE_NAME "${_package_name}-${EGIAMP_VERSION_FULL}-${LSL_OS}_${LSL_ARCH}")
 set(CPACK_STRIP_FILES ON)
 
 if(WIN32)
